@@ -7,15 +7,16 @@ Deborah's app for looking after Brian. It replaces the post-it notes and Google 
 Everything runs on Portland, Oregon time. Deborah, Nicole and Levi all see the same information, kept in sync.
 
 ## What it does
-- **Today:** what's due now, what was missed, pinned notes, coming appointments, today's diary and to-dos.
-- **Pills and insulin:** tap **Log** to record a dose or reading. It warns you if it was already logged recently, so he can't get a double dose by mistake.
-- **Appointments:** one-off or repeating (every week, every 2 weeks or every month).
-- **Notes:** quick post-it notes. Pin the important ones to Today. Tick them off when done.
-- **Diary:** how Brian was each day: mood, sleep, eating, anything unusual, and notes. **Copy last 30 days** to send to his doctor.
-- **Care info:** allergies, conditions, medicines, doctors and contacts (tap a number to call), insurance and other important things. **Print or share** it for a doctor, nurse or helper.
-- **To-do:** one-off or repeating.
-- **Log:** blood sugar chart with his doctor's target range, and the full history.
-- **Setup:** pill and check times, who can use the app, and light or dark mode.
+Redesigned in November 2026 from Nicole's notes after talking with Deborah. Made for the iPad held sideways, and works on an iPhone.
+- **Calendar:** appointments copied from Deborah's **Apple Calendar** (her iPad calendar is the master). Tag each one **BG** (Brian, green), **DW** (Deborah, purple) or **BG & DW** (both, orange). Tap **Directions** for Google Maps.
+- **Medications:** tick boxes for **Morning, Noon, Evening and Bed**. Optional amount and dose (or N/A), how many are left, and a warning when they run low. Switch a medicine off when he stops it: past ticks are kept.
+- **Health:** weight, blood pressure, water, food, blood sugar and activity. Date and time fill in by themselves and can be changed. Edit past entries. A report for any measure and dates, with a chart, to print or share.
+- **To-do:** a priority list for each day. Drag to reorder. Number 1 shows on the TV. Ticked ones move to Completed. Repeating tasks.
+- **Shopping:** tick items when bought; they move to Recently bought, with **Add again**.
+- **TV alert:** a switch at the top of every screen puts a message on the TV in big letters.
+- **Settings:** Apple Calendar link, TV, reminders, who can use the app, backup, light or dark.
+
+The old Notes, Diary, Care info, Emergency and Doctor report screens were removed. Their data is still kept, and **Settings → Download everything** saves it all.
 
 ## Put it on Deborah's iPad or iPhone (2 minutes)
 1. Open **https://michaelmullen1999.github.io/daybook/** in **Safari**.
@@ -25,7 +26,7 @@ Everything runs on Portland, Oregon time. Deborah, Nicole and Levi all see the s
 
 The home-screen app has its own sign-in, so she must sign in from the home-screen icon once, even if she's already signed in to Safari.
 
-**Before she signs in:** Mick (mickmullen1999@gmail.com) must add her Gmail under **Setup → Family who can use this app**.
+**Before she signs in:** Mick (mickmullen1999@gmail.com) must add her Gmail under **Settings → Family who can use this app**.
 
 ## On a PC (Nicole, Levi)
 Open the same link in Chrome or Edge and sign in with Google. Bookmark it. Chrome and Edge can also install it as an app, from the install icon in the address bar.
@@ -33,15 +34,19 @@ Open the same link in Chrome or Edge and sign in with Google. Bookmark it. Chrom
 ## TV calendar
 A separate screen for the TV, at **https://michaelmullen1999.github.io/daybook/tv**. It follows Nicole's design: the day, date and time, Beaverton weather (°F, wind, humidity, air quality), today's schedule (struck through once done) and to-dos (with what's been completed today), and the week, Sunday to Saturday, with an X through finished days.
 
-- **Alert:** in Daybook, tap **Alert on the TV** (Today tab, under Coming up), type the message and choose how long. The TV shows it in big capitals instead of the schedule and week. Edit or take it down from the box at the top of Today.
+- **Alert:** in Daybook, write it with **Edit** next to **TV alert** at the top, and use the switch to put it on or take it off the TV. The TV shows it in big capitals instead of the schedule and week.
+- **Schedule** comes from the Apple Calendar copy, with the BG / DW tags. **To Do** shows only the number 1 task.
 
 - **Read-only.** Deborah's app is the master: everything is added and changed there, and the TV updates by itself.
-- **To connect it:** open the TV link in the TV's browser (a Fire TV Stick's Silk browser works well). It shows a 6-letter code. In Daybook, go to **Setup → Connect a TV** and type the code.
+- **To connect it:** open the TV link in the TV's browser (a Fire TV Stick's Silk browser works well). It shows a 6-letter code. In Daybook, go to **Settings → Connect a TV** and type the code.
 - It dims from 10 pm to 6 am, shifts a few pixels now and then to protect the screen, and reloads itself at 3 am to pick up updates.
 - It never shows notes, the diary or care info.
 
+## Apple Calendar
+On the iPad: **Calendar → Calendars → ⓘ next to her calendar → Public Calendar → Share Link**. Paste the link in **Daybook → Settings → Apple Calendar**. Levi's deck server copies the appointments every 10 minutes (the last 2 weeks and the next 4 months). It only reads: nothing is ever changed in her calendar. Anyone with the link can see that calendar, so keep it private.
+
 ## Reminders
-It shows what's due and what was missed whenever it's open. It can't alert her when it's closed. Keep phone alarms for the key times, or ask for push reminders to be added. That needs Firebase's pay-as-you-go plan, about pennies a month.
+Turn them on per device in **Settings → Reminders on this device** (on iPad and iPhone, only in the home-screen app). Levi's deck server sends them every 5 minutes: medicine times (and a nudge an hour later if not ticked), appointments the evening before and 2 hours before, and low supply around 9 am. The old GitHub reminder timer is retired.
 
 ## Updates
 Changes made on GitHub rebuild the app automatically in about 5 minutes. Everyone gets them next time they open it.

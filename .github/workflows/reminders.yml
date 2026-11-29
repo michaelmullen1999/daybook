@@ -1,8 +1,9 @@
 name: Send reminders
 
+# Retired (Nov 2026): reminders are now sent by Levi's deck server (levis--deck, lib/daybook.js), every 5 minutes.
+# GitHub's timer never ran for this repo. This stays as a manual button only, and doesn't know the redesign's
+# medicines, so don't switch the schedule back on (it would send old-style reminders).
 on:
-  schedule:
-    - cron: "*/10 * * * *"   # every 5 minutes (GitHub sometimes runs it a little late)
   workflow_dispatch:
 
 permissions:
@@ -27,10 +28,3 @@ jobs:
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
         run: node scripts/send-reminders.mjs
-      - name: Keep the schedule alive (GitHub pauses schedules after 60 quiet days)
-        run: |
-          last=$(git log -1 --format=%ct); now=$(date +%s)
-          if [ $((now - last)) -gt 3888000 ]; then
-            git config user.name "daybook-bot"; git config user.email "daybook-bot@users.noreply.github.com"
-            git commit --allow-empty -m "Keep reminders running" && git push
-          fi

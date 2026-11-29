@@ -1,4 +1,5 @@
-// Reminder sender. GitHub runs this every 5 minutes (see .github/workflows/reminders.yml).
+// RETIRED reminder sender (manual only). Reminders now come from the deck server: levis--deck plugin/bin/lib/daybook.js.
+// Kept for reference; it predates the Nov 2026 redesign (it reads the old checks, care meds and diary).
 // It reads Daybook's data with a private key (the FIREBASE_SA secret) and sends push reminders
 // to every device that turned reminders on. Each reminder is sent once (remembered in reminderState/sent).
 import { initializeApp, cert } from "firebase-admin/app";
