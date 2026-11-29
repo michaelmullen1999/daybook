@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Daybook</title>
+<script>
+// A link typed with capitals (TV keyboards love "TV" or "Daybook") goes to the right page instead of "not found".
+(function () {
+  var p = location.pathname, low = p.toLowerCase().replace(/\/+$/, "");
+  if (/\/daybook\/tv$/.test(low)) return location.replace("/daybook/tv/" + location.search);
+  if (/\/daybook$/.test(low)) return location.replace("/daybook/" + location.search);
+  if (p !== p.toLowerCase()) return location.replace(p.toLowerCase() + location.search);
+})();
+</script>
+<style>body{font:22px/1.5 Verdana,sans-serif;max-width:640px;margin:15vh auto;padding:0 20px;color:#111a22}a{color:#1f5fd1}</style></head>
+<body><h1>That page isn't here</h1><p>For Brian's TV calendar, open <a href="/daybook/tv/">michaelmullen1999.github.io/daybook/tv</a>.</p><p>For Daybook, open <a href="/daybook/">michaelmullen1999.github.io/daybook</a>.</p></body></html>
