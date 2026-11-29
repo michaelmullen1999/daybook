@@ -114,6 +114,9 @@ function topTask(tk) {
 function render() {
   if (!started) return;
   const w = wall(TZ), tk = dayKey(w), nm = w.h * 60 + w.mi;
+  // dark mode, chosen by Deborah in her app (Settings → TV screen): always, or just in the evening (6 pm – 8 am)
+  const theme = S.settings && S.settings.tvTheme;
+  document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "evening" && (w.h >= 18 || w.h < 8)));
   const sun = addDays(tk, -weekdayOf(tk)), days = Array.from({ length: 7 }, (_, i) => addDays(sun, i));
   const fresh = WX && Date.now() - WX.at < 6 * 3600e3, night = fresh ? WX.now.is_day === 0 : (w.h >= 18 || w.h < 7);
   const wi = fresh && WX.daily.time.indexOf(tk);

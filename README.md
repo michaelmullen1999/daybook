@@ -35,6 +35,7 @@ Open the same link in Chrome or Edge and sign in with Google. Bookmark it. Chrom
 A separate screen for the TV, at **https://michaelmullen1999.github.io/daybook/tv**. It follows Nicole's design: the day, date and time, Beaverton weather (°F, wind, humidity, air quality), today's schedule (struck through once done) and to-dos (with what's been completed today), and the week, Sunday to Saturday, with an X through finished days.
 
 - **Alert:** in Daybook, write it with **Edit** next to **TV alert** at the top, and use the switch to put it on or take it off the TV. The TV shows it in big capitals instead of the schedule and week.
+- **Dark mode** (Brian is sensitive to light): in Daybook, **Settings → TV screen**: Light, Dark, or Dark in the evening (6 pm – 8 am). The TV changes straight away.
 - **Schedule** comes from the Apple Calendar copy, with the BG / DW tags. **To Do** shows only the number 1 task.
 
 - **Read-only.** Deborah's app is the master: everything is added and changed there, and the TV updates by itself.
