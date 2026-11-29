@@ -199,21 +199,30 @@ const perDay = m => (+m.perDose || 1) * Math.max(1, (m.slots || []).length);
 const daysLeft = m => tracked(m) ? Math.floor(+m.stock / perDay(m)) : null;
 const isLow = m => active(m) && tracked(m) && daysLeft(m) <= (m.warnDays === "" || m.warnDays == null ? 7 : +m.warnDays);
 const medSort = (a, b) => (a.name || "").localeCompare(b.name || "");
+let mDay = "";
 function renderMeds() {
-  const tk = btk(), meds = S.meds.filter(active).sort(medSort);
-  const logOf = (m, s) => S.medLogs.find(l => l.id === `${tk}_${m.id}_${s}`);
-  let total = 0, done = 0;
+  const tk = btk(); if (!mDay || mDay < tk) mDay = tk;
+  const k = mDay, isToday = k === tk, meds = S.meds.filter(active).sort(medSort);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(tk, i));
+  $("mDays").innerHTML = days.map((d, i) => `<button data-mday="${d}" aria-pressed="${d === k}">${i === 0 ? "Today" : i === 1 ? "Tomorrow" : `${DAY3[weekdayOf(d)]} ${+d.slice(8)}`}</button>`).join("");
+  $("medTitle").textContent = isToday ? "Today's medications" : `Medications for ${longDay(k)}`;
+  $("medHint").hidden = isToday;
+  const logOf = (m, s) => S.medLogs.find(l => l.id === `${k}_${m.id}_${s}`);
+  let total = 0, done = 0, skipped = 0;
   $("medSlots").innerHTML = meds.length ? SLOTS.map(([s, label]) => {
     const list = meds.filter(m => (m.slots || []).includes(s));
     return `<div class="slot"><h3>${label}<span>${fmt12(slotTime(s))}</span></h3>${list.length ? list.map(m => {
-      const l = logOf(m, s); total++; if (l) done++;
-      const d = medDetail(m);
-      return `<button class="tick" role="checkbox" aria-checked="${!!l}" data-med="${esc(m.id)}" data-slot="${s}">
+      const l = logOf(m, s), d = medDetail(m);
+      if (l && l.skipped) { skipped++;
+        return `<div class="mskip"><span><b>${esc(m.name)}</b><small>Skipped${l.note ? `: ${esc(l.note)}` : ""}${l.by ? ` · ${esc(l.by)}` : ""}</small></span><button data-munskip="${esc(l.id)}">Undo</button></div>`; }
+      total++; if (l) done++;
+      return `<div class="mrow2"><button class="tick" role="checkbox" aria-checked="${!!l}" data-med="${esc(m.id)}" data-slot="${s}" ${isToday ? "" : 'disabled aria-disabled="true"'}>
         <span class="bx"><svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9l4 4 8-9" fill="none" stroke="#fff" stroke-width="3"/></svg></span>
-        <span><b>${esc(m.name)}</b>${d ? `<small>${esc(d)}</small>` : ""}${l ? `<small>Taken ${esc(fmt12(localOf(l.at).hm))}${l.by ? ` · ${esc(l.by)}` : ""}</small>` : ""}</span></button>`;
+        <span><b>${esc(m.name)}</b>${d ? `<small>${esc(d)}</small>` : ""}${l ? `<small>Taken ${esc(fmt12(localOf(l.at).hm))}${l.by ? ` · ${esc(l.by)}` : ""}</small>` : ""}</span></button>
+        ${l ? "" : `<button class="skipbtn" data-mskip="${esc(m.id)}" data-slot="${s}" aria-label="Skip ${esc(m.name)}">Skip</button>`}</div>`;
     }).join("") : `<p class="empty">Nothing at this time.</p>`}</div>`;
   }).join("") : `<div class="panel"><p style="margin:0">No medicines yet. Tap <b>Add a medicine</b> to start the list.</p></div>`;
-  $("medCount").textContent = total ? `${done} of ${total} taken` : "";
+  $("medCount").textContent = (total ? (isToday ? `${done} of ${total} taken` : "") : "") + (skipped ? `${total && isToday ? " · " : ""}${skipped} skipped` : "");
   const low = meds.filter(isLow);
   $("medLow").innerHTML = low.length ? `<div class="banner"><b>Running low:</b> ${low.map(m => `${esc(m.name)}, ${+m.stock} left${daysLeft(m) > 0 ? ` (about ${plural(daysLeft(m), "day")})` : " (out)"}`).join("; ")}.</div>` : "";
   $("medSupply").innerHTML = meds.length ? meds.map(m => `<div class="supply"><b>${esc(m.name)}</b><span>${tracked(m) ? `<span class="${isLow(m) ? "low" : ""}">${+m.stock} left · ${plural(daysLeft(m), "day")}</span>` : `<span class="small" style="margin:0">Not tracked</span>`} <button class="link" data-stock="${esc(m.id)}">Update</button></span></div>`).join("") : `<p class="empty">Add a medicine to track how many are left.</p>`;
@@ -223,7 +232,7 @@ function tickMed(id, s) {
   const lid = `${tk}_${id}_${s}`, l = S.medLogs.find(x => x.id === lid), step = +m.perDose || 1;
   if (l) {
     D.removeDoc("medLogs", lid);
-    if (tracked(m)) D.saveDoc("meds", { ...m, stock: +m.stock + step });
+    if (tracked(m) && !l.skipped) D.saveDoc("meds", { ...m, stock: +m.stock + step });
     toast(`${m.name} unticked`);
   } else {
     D.saveDoc("medLogs", { id: lid, date: tk, med: id, slot: s, name: m.name, dose: medDetail(m), at: nowISO(), by: me() });
@@ -231,6 +240,51 @@ function tickMed(id, s) {
     toast(`${m.name} ticked`, () => tickMed(id, s));
   }
 }
+/* ---------- skipping a day: a repeating task, or a medicine at one of its times, with a note why ---------- */
+const SKIP_WHY = ["Fell asleep", "Too late, next dose soon", "Exam or test coming up", "Doctor said to skip", "Felt unwell", "Ran out"];
+function skipSheet({ title, choices, onSave }) {
+  sheet.open(`<h3>${esc(title)}</h3>
+   <p class="hint">Pick when to skip. It won't count as taken or done, and no reminder is sent.</p>
+   <div class="skipwhen">${choices.map((c, i) => `<label><input type="checkbox" data-skipc="${i}" ${i === 0 ? "checked" : ""}> ${esc(c.label)}</label>`).join("")}</div>
+   <label for="skN">Why? (optional)</label>
+   <div class="chips" style="margin:4px 0 8px">${SKIP_WHY.map(w => `<button type="button" data-skipwhy="${esc(w)}">${esc(w)}</button>`).join("")}</div>
+   <textarea id="skN" rows="2" placeholder="He fell asleep, so we skipped it"></textarea>
+   <div class="acts"><button data-act="cancel">Cancel</button><button class="pri" data-act="save">Skip</button></div>`, () => {
+    const pick = [...document.querySelectorAll("[data-skipc]")].filter(x => x.checked).map(x => choices[+x.dataset.skipc]);
+    if (!pick.length) { sheet.msg("Tick at least one time to skip."); return false; }
+    onSave(pick, $("skN").value.trim());
+  });
+}
+function medSkipSheet(id, slot) {
+  const m = S.meds.find(x => x.id === id); if (!m) return;
+  const order = SLOTS.map(x => x[0]), mine = order.filter(x => (m.slots || []).includes(x)), choices = [];
+  for (let i = 0; i < 4 && choices.length < 8; i++) {
+    const d = addDays(mDay, i);
+    for (const sl of mine) {
+      if (i === 0 && order.indexOf(sl) < order.indexOf(slot)) continue;
+      const lid = `${d}_${id}_${sl}`; if (S.medLogs.some(l => l.id === lid)) continue;
+      const lab = SLOTS.find(x => x[0] === sl)[1].toLowerCase();
+      choices.push({ d, sl, lid, label: `${d === btk() ? "Today" : d === addDays(btk(), 1) ? "Tomorrow" : DAYS[weekdayOf(d)]} ${lab} (${shortDay(d)})` });
+    }
+  }
+  skipSheet({ title: `Skip ${m.name}`, choices, onSave: (pick, note) => {
+    pick.forEach(c => D.saveDoc("medLogs", { id: c.lid, date: c.d, med: id, slot: c.sl, name: m.name, dose: medDetail(m), skipped: true, note, at: nowISO(), by: me() }));
+    toast(pick.length === 1 ? `${m.name} skipped` : `${m.name} skipped ${pick.length} times`, () => pick.forEach(c => D.removeDoc("medLogs", c.lid)));
+  } });
+}
+function taskSkipSheet(id) {
+  const t = S.todos.find(x => x.id === id); if (!t) return;
+  const days = occurrences(startOf(t), t.repeat, tDay, addDays(tDay, 62)).filter(d => !doneOn(t, d) && !skipOf(t, d)).slice(0, 7);
+  skipSheet({ title: `Skip: ${t.text}`, choices: days.map(d => ({ d, label: `${d === btk() ? "Today" : d === addDays(btk(), 1) ? "Tomorrow" : DAYS[weekdayOf(d)]} (${shortDay(d)})` })), onSave: (pick, note) => {
+    const cur = S.todos.find(x => x.id === id) || t, sk = { ...(cur.skipped || {}) };
+    pick.forEach(c => { sk[c.d] = { note, by: me(), at: nowISO() }; });
+    const keep = Object.fromEntries(Object.entries(sk).filter(([d]) => d >= addDays(btk(), -60)));
+    D.saveTodo({ ...cur, start: startOf(cur), skipped: keep });
+    toast(pick.length === 1 ? "Skipped" : `Skipped ${pick.length} days`, () => { const c2 = S.todos.find(x => x.id === id); if (c2) { const s2 = { ...(c2.skipped || {}) }; pick.forEach(c => delete s2[c.d]); D.saveTodo({ ...c2, skipped: s2 }); } });
+  } });
+}
+function unskipTask(id, k) { const t = S.todos.find(x => x.id === id); if (!t) return; const sk = { ...(t.skipped || {}) }; delete sk[k]; D.saveTodo({ ...t, skipped: sk }); toast("Put back on the list"); }
+
 function medSheet(id) {
   const m = S.meds.find(x => x.id === id) || { name: "", dose: "", qty: "", slots: [], stock: "", perDose: 1, warnDays: 7, notes: "", active: true };
   sheet.open(`<h3>${id ? "Edit medicine" : "Add a medicine"}</h3>
@@ -405,11 +459,12 @@ const created = t => t.created || "";
 // lastDone counts as that day being done.
 const startOf = t => t.start || t.due || btk();
 const taskOn = (t, k) => occurrences(startOf(t), t.repeat, k, k).length > 0;
+const skipOf = (t, k) => t.skipped && t.skipped[k];
 const doneOn = (t, k) => Array.isArray(t.doneDays) ? t.doneDays.includes(k) : (!!t.lastDone && localOf(t.lastDone).day === k);   // older tasks: lastDone
 const prioSort = (a, b) => ((a.prio ?? 1e9) - (b.prio ?? 1e9)) || (a.due || "").localeCompare(b.due || "") || created(a).localeCompare(created(b));
 function dayTasks(k) {
   const tk = btk();
-  return S.todos.filter(t => t.repeat ? (!t.done && taskOn(t, k) && !doneOn(t, k)) : (!t.done && ((t.due || tk) === k || (k === tk && t.due && t.due < tk)))).sort(prioSort);
+  return S.todos.filter(t => t.repeat ? (!t.done && taskOn(t, k) && !doneOn(t, k) && !skipOf(t, k)) : (!t.done && ((t.due || tk) === k || (k === tk && t.due && t.due < tk)))).sort(prioSort);
 }
 const doneOnDay = k => S.todos.filter(t => t.repeat ? doneOn(t, k) : (t.done && t.doneAt && localOf(t.doneAt).day === k));
 const doneToday = () => doneOnDay(btk()).sort((a, b) => (b.doneAt || b.lastDone || "").localeCompare(a.doneAt || a.lastDone || ""));
@@ -432,8 +487,10 @@ function renderTodo() {
       <span class="tx"><b>${esc(t.text)}</b>${meta ? `<small>${esc(meta)}</small>` : ""}</span>
       <button class="mv" data-tmove="-1" data-id="${esc(t.id)}" aria-label="Move up" ${i === 0 ? "disabled" : ""}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 9l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       <button class="mv" data-tmove="1" data-id="${esc(t.id)}" aria-label="Move down" ${i === list.length - 1 ? "disabled" : ""}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-      <button class="ed" data-tedit="${esc(t.id)}">Edit</button></li>`;
+      ${t.repeat ? `<button class="ed" data-tskip="${esc(t.id)}">Skip</button>` : ""}<button class="ed" data-tedit="${esc(t.id)}">Edit</button></li>`;
   }).join("") : `<li class="empty">Nothing on the list for ${tDay === tk ? "today" : longDay(tDay)}.</li>`;
+  const sk = S.todos.filter(t => t.repeat && skipOf(t, tDay));
+  $("tSkipped").innerHTML = sk.length ? `<h3 class="skiph">Skipped ${tDay === tk ? "today" : "on " + esc(longDay(tDay))}</h3>${sk.map(t => { const x = skipOf(t, tDay); return `<div class="mskip"><span><b>${esc(t.text)}</b><small>Skipped${x.note ? `: ${esc(x.note)}` : ""}${x.by ? ` · ${esc(x.by)}` : ""}</small></span><button data-tunskip="${esc(t.id)}" data-tk="${tDay}">Undo</button></div>`; }).join("")}` : "";
   const top = dayTasks(tk)[0], dn = doneToday();
   $("tvBox").innerHTML = `<p class="h">To Do:</p><p class="cbx">☐ ${top ? esc(top.text) : "Nothing left today"}</p>${dn.length ? `<p class="h2">Completed:</p>${dn.slice(0, 6).map(t => `<p class="dn">✓ ${esc(t.text)}</p>`).join("")}` : ""}`;
   $("tDone").innerHTML = dn.length ? dn.map(t => `<div class="drow"><span>${esc(t.text)}</span><button data-tundo="${esc(t.id)}">Undo</button></div>`).join("") : `<p class="empty">Nothing ticked off yet today.</p>`;
@@ -737,6 +794,12 @@ document.addEventListener("click", async ev => {
   if (d.tundo) return undoTask(d.tundo, d.tk || null);
   if (d.tmove) return moveTask(d.id, +d.tmove);
   if (d.tedit) return todoSheet(d.tedit);
+  if (d.tskip) return taskSkipSheet(d.tskip);
+  if (d.tunskip) return unskipTask(d.tunskip, d.tk);
+  if (d.mday) { mDay = d.mday; return renderMeds(); }
+  if (d.mskip) return medSkipSheet(d.mskip, d.slot);
+  if (d.munskip) { const l = S.medLogs.find(x => x.id === d.munskip); D.removeDoc("medLogs", d.munskip); return toast("Skip undone", l ? () => D.saveDoc("medLogs", l) : null); }
+  if (d.skipwhy) { const ta = $("skN"); if (ta) ta.value = d.skipwhy; return; }
   if (d.photo) return photoSheet(d.photo);
   if (d.nedit) return noteSheet(d.nedit);
   if (d.npin) { const n = S.notes.find(x => x.id === d.npin); if (n) saveNote({ ...n, pinned: !n.pinned }); return; }

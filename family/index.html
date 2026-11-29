@@ -67,7 +67,9 @@
 <section class="tab" id="t-meds">
   <div class="split">
     <div>
-      <div class="shead"><h2>Today's medications</h2><span class="small" id="medCount"></span></div>
+      <div class="chips" id="mDays" role="group" aria-label="Which day"></div>
+      <div class="shead"><h2 id="medTitle">Today's medications</h2><span class="small" id="medCount"></span></div>
+      <p class="small" id="medHint" hidden>Plan ahead here: tap <b>Skip</b> on anything he shouldn't take that day. Ticking happens on the day.</p>
       <div class="slots" id="medSlots"></div>
     </div>
     <aside>
@@ -94,6 +96,7 @@
       <form class="addrow" id="tForm"><label class="sr" for="tText">New task</label><input id="tText" placeholder="Add a task…" autocomplete="off"><select id="tRep" aria-label="Repeats"><option value="">Once</option><option value="daily">Every day</option><option value="weekly">Every week</option><option value="2weeks">Every 2 weeks</option><option value="monthly">Every month</option></select><button class="pri">Add</button></form>
       <p class="small" id="tHint"></p>
       <ol class="tlist" id="tList"></ol>
+      <div id="tSkipped"></div>
     </div>
     <aside>
       <h2>On the TV now</h2>

@@ -113,7 +113,7 @@ function todaysEvents(tk) {
 const startOf = (t, tk) => t.start || t.due || tk;
 const doneOn = (t, k) => Array.isArray(t.doneDays) ? t.doneDays.includes(k) : (!!t.lastDone && dayKey(wall(TZ, new Date(t.lastDone))) === k);   // older tasks: lastDone
 function topTask(tk) {
-  return S.todos.filter(t => t.repeat ? (!t.done && occurrences(startOf(t, tk), t.repeat, tk, tk).length && !doneOn(t, tk)) : (!t.done && ((t.due || tk) === tk || (t.due && t.due < tk))))
+  return S.todos.filter(t => t.repeat ? (!t.done && occurrences(startOf(t, tk), t.repeat, tk, tk).length && !doneOn(t, tk) && !(t.skipped && t.skipped[tk])) : (!t.done && ((t.due || tk) === tk || (t.due && t.due < tk))))
     .sort((a, b) => ((a.prio ?? 1e9) - (b.prio ?? 1e9)) || (a.due || "").localeCompare(b.due || "") || (a.created || "").localeCompare(b.created || ""))[0];
 }
 function render() {

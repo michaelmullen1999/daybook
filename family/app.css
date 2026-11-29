@@ -91,6 +91,17 @@ aside h2{margin-top:18px}aside h2:first-child,aside>div:first-child+h2{margin-to
 
 .tvsw{display:flex;align-items:center;gap:8px;margin-top:4px}.tvsw small{font-size:12px;font-weight:700;color:var(--soft)}
 .tvbox .tsi{margin:0 0 8px;font-size:16px}.tvbox .tsi.past{text-decoration:line-through}
+/* skipping */
+.mrow2{display:flex;gap:8px;align-items:stretch}.mrow2 .tick{flex:1 1 auto}
+.mrow2 .tick[disabled]{cursor:default}.mrow2 .tick[disabled] .bx{opacity:.45}
+.skipbtn{flex:none;min-height:58px;padding:0 14px;font-size:15px}
+.mskip{display:flex;align-items:center;gap:10px;min-height:58px;padding:8px 12px;border-radius:12px;border:2px dashed var(--line);background:var(--card);margin:6px 0}
+.mskip span{flex:1 1 auto;min-width:0}.mskip b{display:block;color:var(--soft);text-decoration:line-through;overflow-wrap:anywhere}.mskip small{display:block;font-size:14px;color:var(--ink);overflow-wrap:anywhere}
+.mskip button{flex:none;min-height:44px;padding:0 12px}
+.skiph{font-size:17px;margin:16px 0 4px}
+.skipwhen{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 4px}
+.skipwhen label{display:flex;align-items:center;gap:10px;font-weight:400;margin:0;border:2px solid var(--line);border-radius:12px;padding:8px 12px}
+@media(max-width:600px){.skipwhen{grid-template-columns:minmax(0,1fr)}}
 /* medications */
 .slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .slot{background:var(--card);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
