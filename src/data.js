@@ -4,7 +4,7 @@ import { getAuth, onAuthStateChanged, signInAnonymously, signOut as fbSignOut, G
          signInWithPopup, signInWithRedirect, getRedirectResult,
          setPersistence, indexedDBLocalPersistence, browserLocalPersistence } from "firebase/auth";
 import { initializeFirestore, persistentLocalCache, persistentSingleTabManager,
-         collection, doc, setDoc, getDoc, deleteDoc, onSnapshot, query, where, orderBy } from "firebase/firestore";
+         collection, doc, setDoc, getDoc, getDocs, deleteDoc, onSnapshot, query, where, orderBy } from "firebase/firestore";
 import { firebaseConfig, VAPID_KEY } from "./config.js";
 import { getMessaging, getToken, deleteToken, isSupported } from "firebase/messaging";
 
@@ -35,9 +35,16 @@ export function watch(name, cb, onError) {
   if (name === "settings") {
     return onSnapshot(doc(db, "settings", "main"), s => cb(s.exists() ? s.data() : null), onError);
   }
+  if (name === "private") {
+    return onSnapshot(doc(db, "private", "calendar"), s => cb(s.exists() ? s.data() : null), onError);
+  }
   if (name === "logs") {
     const since = new Date(Date.now() - 45 * 864e5).toISOString();
     q = query(collection(db, "logs"), where("at", ">=", since), orderBy("at", "desc"));
+  } else if (name === "medLogs") {
+    // the last 60 days of medicine ticks (doc ids are date_med_slot)
+    const since = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+    q = query(collection(db, "medLogs"), where("date", ">=", since));
   } else {
     q = collection(db, name);
   }
@@ -72,7 +79,10 @@ export async function connectDevice(code, name, by) {
 export const removeDevice = uid => quiet(deleteDoc(doc(db, "devices", uid)));
 export const addFamily = (email, by) => quiet(setDoc(doc(db, "family", email.trim().toLowerCase()), { by, added: new Date().toISOString() }));
 export const removeFamily = email => quiet(deleteDoc(doc(db, "family", email)));
-// Generic documents (notes, diary, care sheet)
+// Everything in one collection, once (for the backup file)
+export async function getAll(col) { const s = await getDocs(collection(db, col)); return s.docs.map(d => ({ ...d.data(), id: d.id })); }
+export const savePrivate = obj => quiet(setDoc(doc(db, "private", "calendar"), obj, { merge: true }));
+// Generic documents (meds, health, shopping, calendar tags…)
 export const saveDoc = (col, obj) => quiet(put(col, obj));
 export const removeDoc = (col, id) => quiet(deleteDoc(doc(db, col, id)));
 

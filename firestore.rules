@@ -23,6 +23,17 @@ service cloud.firestore {
     match /diary/{id}      { allow read, write: if isFamily(); }
     match /care/{id}       { allow read, write: if isFamily(); }
     match /photos/{id}     { allow read, write: if isFamily(); }
+    // The redesign (Nov 2026): medicines, ticks, health tracker, shopping list: family only
+    match /meds/{id}       { allow read, write: if isFamily(); }
+    match /medLogs/{id}    { allow read, write: if isFamily(); }
+    match /health/{id}     { allow read, write: if isFamily(); }
+    match /shopping/{id}   { allow read, write: if isFamily(); }
+    // Appointments copied from Deborah's Apple Calendar by the deck server (its own key), and her BG / DW tags.
+    // The TV can read both.
+    match /calEvents/{id}  { allow read: if anyone(); allow write: if false; }
+    match /calTags/{id}    { allow read: if anyone(); allow write: if isFamily(); }
+    // The Apple Calendar link and how the copying is going: family only (not the TV)
+    match /private/{id}    { allow read, write: if isFamily(); }
     // Each device's push address, for reminders. The reminder sender reads these with its own key.
     match /pushTokens/{id} { allow read, write: if isFamily(); }
 

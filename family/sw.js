@@ -1,6 +1,6 @@
 // Keeps Daybook opening when the internet is down. The data itself is cached by Firebase.
-const CACHE = "daybook-shell-v2";
-self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(["./", "./style.css", "./fonts.css", "./manifest.webmanifest", "./icons/icon-192.png"]).catch(() => {}))); });
+const CACHE = "daybook-shell-v3";
+self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(["./", "./app.css", "./fonts.css", "./manifest.webmanifest", "./icons/icon-192.png"]).catch(() => {}))); });
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);

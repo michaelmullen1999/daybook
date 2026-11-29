@@ -5,7 +5,7 @@ import * as D from "./data.js";
 import { BRIAN_TIMEZONE as TZ } from "./config.js";
 import { esc, DAYS, MON, wall, dayKey, addDays, weekdayOf, occurrences } from "./util.js";
 
-const S = { settings: null, appts: [], logs: [], todos: [] };
+const S = { settings: null, appts: [], todos: [], calEvents: [], calTags: [] };
 const stage = document.getElementById("stage");
 let started = false, unsubs = [], offline = !navigator.onLine;
 
@@ -30,7 +30,7 @@ async function showPairing(uid) {
 function start() {
   if (started) return; started = true;
   try { localStorage.removeItem("daybook-tv-code"); } catch {}
-  ["settings", "appts", "logs", "todos"].forEach(n => unsubs.push(D.watch(n, d => { S[n] = d; render(); }, e => console.error(e))));
+  ["settings", "appts", "todos", "calEvents", "calTags"].forEach(n => unsubs.push(D.watch(n, d => { S[n] = d || (n === "settings" ? null : []); render(); }, e => console.error(n, e))));
   render();
 }
 function stop() { started = false; unsubs.splice(0).forEach(f => f()); }
@@ -96,7 +96,21 @@ function usTime(hm, keepZero) {
 }
 
 /* ---------- the screen ---------- */
-const alertOn = tk => { const a = S.settings && S.settings.tvAlert; return a && a.text && a.text.trim() && (!a.until || tk <= a.until) ? a.text.trim() : ""; };
+// Deborah switches the alert on and off in her app (older alerts had an end date instead)
+const alertOn = tk => { const a = S.settings && S.settings.tvAlert; if (!a || !a.text || !a.text.trim()) return ""; const on = a.on !== undefined ? !!a.on : (!a.until || tk <= a.until); return on ? a.text.trim() : ""; };
+// Today's appointments: copied from Deborah's Apple Calendar, plus any left in Daybook's own list. Tagged BG / DW / BG & DW in her app.
+const tagKey = uid => String(uid).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 300);
+const tagOf = key => { const t = S.calTags.find(x => x.id === key); return t ? t.who : ""; };
+function todaysEvents(tk) {
+  const apple = S.calEvents.filter(e => e.date === tk).map(e => ({ key: tagKey(e.uid || e.id), title: e.title || "", time: e.allDay ? "" : (e.time || ""), endTime: e.allDay ? "" : (e.endTime || ""), where: (e.location || "").split("\n")[0] }));
+  const own = S.appts.filter(a => occurrences(a.date, a.repeat, tk, tk).length).map(a => ({ key: "appt_" + a.id, title: a.title, time: a.time || "", endTime: "", where: a.where || "" }));
+  return apple.concat(own).map(e => ({ ...e, who: tagOf(e.key) })).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
+}
+// The to-do list in Deborah's priority order: only number 1 shows on the TV
+function topTask(tk) {
+  return S.todos.filter(t => !t.done && ((t.due || tk) === tk || (t.due && t.due < tk)))
+    .sort((a, b) => ((a.prio ?? 1e9) - (b.prio ?? 1e9)) || (a.due || "").localeCompare(b.due || "") || (a.created || "").localeCompare(b.created || ""))[0];
+}
 function render() {
   if (!started) return;
   const w = wall(TZ), tk = dayKey(w), nm = w.h * 60 + w.mi;
@@ -113,21 +127,20 @@ function render() {
   let body;
   if (alert) body = `<div class="alert"><p id="alertText">${esc(alert)}</p></div>`;
   else {
-    // schedule: today's appointments (repeat-aware); struck through an hour after they start
-    const appts = S.appts.filter(a => occurrences(a.date, a.repeat, tk, tk).length)
-      .sort((a, b) => (a.time || "99").localeCompare(b.time || "99"))
-      .map(a => {
-        const past = a.time && (() => { const [h, m] = a.time.split(":").map(Number); return h * 60 + m + 60 <= nm; })();
-        return `<p class="si${past ? " past" : ""}">${a.time ? `${esc(usTime(a.time))}: ` : ""}${esc(a.title)}${a.with ? ` (${esc(a.with)})` : ""}${a.where ? ` - ${esc(a.where)}` : ""}</p>`;
-      });
-    // to-do: open ones due today or earlier; completed: ticked today
-    const doneToday = t => [t.doneAt, t.lastDone].some(x => x && dayKey(wall(TZ, new Date(x))) === tk) && (t.done || t.lastDone);
-    const open = S.todos.filter(t => !t.done && t.due && t.due <= tk).sort((a, b) => (a.due || "").localeCompare(b.due || ""));
-    const done = S.todos.filter(doneToday);
+    // schedule: today's appointments; struck through once they've finished (an hour after the start if there's no end time)
+    const mm = hm => { const [h, m] = hm.split(":").map(Number); return h * 60 + m; };
+    const appts = todaysEvents(tk).map(a => {
+      const past = a.time && (a.endTime ? mm(a.endTime) <= nm : mm(a.time) + 60 <= nm);
+      return `<p class="si${past ? " past" : ""}">${a.time ? `${esc(usTime(a.time))}: ` : ""}${esc(a.title)}${a.who ? ` (${esc(a.who)})` : ""}${a.where ? ` - ${esc(a.where)}` : ""}</p>`;
+    });
+    // to-do: just the top one; completed: ticked today
+    const doneToday = t => (t.done && t.doneAt && dayKey(wall(TZ, new Date(t.doneAt))) === tk) || (!t.done && t.lastDone && dayKey(wall(TZ, new Date(t.lastDone))) === tk);
+    const top = topTask(tk), open = top ? [top] : [];
+    const done = S.todos.filter(doneToday).sort((a, b) => (a.doneAt || a.lastDone || "").localeCompare(b.doneAt || b.lastDone || ""));
     body = `<div class="boxes">
       <div class="box"><h2>Schedule:</h2><div class="list" data-fit>${appts.join("") || `<p class="none">Nothing on the schedule today.</p>`}</div></div>
       <div class="box"><h2>To Do:</h2><div class="list" data-fit>${open.map(t => `<p class="td"><span class="cb"></span>${esc(t.text)}</p>`).join("") || `<p class="none">Nothing to do today.</p>`}</div>
-        ${done.length ? `<div class="donebox"><h3>Completed :</h3>${done.map(t => `<p>✓ ${esc(t.text)}</p>`).join("")}</div>` : ""}</div>
+        ${done.length ? `<div class="donebox"><h3>Completed :</h3>${done.slice(0, 5).map(t => `<p>✓ ${esc(t.text)}</p>`).join("")}${done.length > 5 ? `<p>+ ${done.length - 5} more</p>` : ""}</div>` : ""}</div>
     </div>
     <div class="week">${days.map(k => { const d = +k.slice(8), mo = +k.slice(5, 7);
       return `<div class="wd${k < tk ? " past" : ""}${k === tk ? " today" : ""}"><div class="wh">${DAY3[weekdayOf(k)]}<br>${MON3[mo - 1]} ${d}</div><div class="wb"></div>

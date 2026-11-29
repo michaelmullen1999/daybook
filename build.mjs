@@ -29,7 +29,7 @@ cpSync("tv/index.html", `${out}/tv/index.html`);
 for (const f of ["fonts.css", "fonts"]) cpSync(`www/${f}`, `${out}/tv/${f}`, { recursive: true });
 cpSync("tv/fonts", `${out}/tv/fonts`, { recursive: true }); // Montserrat + Open Sans (SIL OFL) for Nicole's TV design
 cpSync("family/index.html", `${out}/index.html`);
-for (const f of ["manifest.webmanifest", "sw.js", "icons"]) cpSync(`family/${f}`, `${out}/${f}`, { recursive: true });
+for (const f of ["manifest.webmanifest", "sw.js", "icons", "app.css"]) cpSync(`family/${f}`, `${out}/${f}`, { recursive: true });
 for (const f of ["style.css", "fonts.css", "fonts"]) cpSync(`www/${f}`, `${out}/${f}`, { recursive: true });
 writeFileSync(`${out}/.nojekyll`, "");
 writeFileSync(`${out}/version.json`, JSON.stringify({ version: APP_VERSION }));
@@ -37,6 +37,6 @@ writeFileSync(`${out}/version.json`, JSON.stringify({ version: APP_VERSION }));
 const v = Date.now().toString(36);
 for (const p of [`${out}/index.html`, `${out}/me/index.html`, `${out}/tv/index.html`]) {
   if (!existsSync(p)) continue;
-  writeFileSync(p, readFileSync(p, "utf8").replace(/(href|src)="(app\.js|style\.css|fonts\.css)"/g, `$1="$2?v=${v}"`));
+  writeFileSync(p, readFileSync(p, "utf8").replace(/(href|src)="(app\.js|app\.css|style\.css|fonts\.css)"/g, `$1="$2?v=${v}"`));
 }
 console.log(`Built ${mock ? "test (mock data)" : "www/ and site/"}`);
