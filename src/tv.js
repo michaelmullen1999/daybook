@@ -23,7 +23,7 @@ async function showPairing(uid) {
     try { await D.createPairing(code, uid); break; } catch { code = ""; }
   }
   stage.innerHTML = `<div class="pair"><h1>Connect this screen to Daybook</h1>
-    <p>In Daybook, go to <b>Setup → Connect a TV</b> and type this code:</p>
+    <p>In Daybook, go to <b>Settings → Connect a TV</b> and type this code:</p>
     <div class="code">${esc(code.slice(0, 3))}-${esc(code.slice(3))}</div>
     <p>This screen changes by itself once it's connected.</p></div>`;
 }
