@@ -46,6 +46,7 @@
 <section class="tab on" id="t-today">
   <div class="banner" id="ovStock" hidden></div>
   <div class="banner" id="ovBackup" hidden>It's been a while since the last backup. <button class="link" data-tab="setup">Back up now</button></div>
+  <div class="tvalert" id="ovTv" hidden></div>
   <div class="next" id="ovNext"></div>
   <div class="tl" id="timeline"></div>
   <div class="key"><span class="k1">Done</span><span class="k2">Due now</span><span class="k3">Missed</span><span>Later</span></div>
@@ -58,7 +59,7 @@
     </div>
     <div>
       <h2>Coming up</h2><div id="ovAppts"></div>
-      <div class="row-btns"><button class="pri" data-tab="appts" data-add="1">Add appointment</button></div>
+      <div class="row-btns"><button class="pri" data-tab="appts" data-add="1">Add appointment</button><button data-tvalert="1">Alert on the TV</button></div>
       <h2>Today's diary</h2><div id="ovDiary"></div>
       <h2>To-do</h2><div id="ovTodos"></div>
     </div>

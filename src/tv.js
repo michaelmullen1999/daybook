@@ -1,8 +1,9 @@
-// TV calendar: Brian's week with a red X through finished days, and today's appointments and tasks.
+// TV calendar (Nicole's design): date, time and weather; today's schedule and to-dos; the week with an X through finished days.
+// When Deborah puts up an alert from her app, the middle of the screen shows it in big letters instead.
 // Read-only. Connects with a 6-letter code (no sign-in on the TV), then updates live from Daybook.
 import * as D from "./data.js";
 import { BRIAN_TIMEZONE as TZ } from "./config.js";
-import { esc, DAYS, MON, fmt12, wall, dayKey, hmOf, mins, addDays, weekdayOf, occurrences, slotsFor } from "./util.js";
+import { esc, DAYS, MON, wall, dayKey, addDays, weekdayOf, occurrences } from "./util.js";
 
 const S = { settings: null, appts: [], logs: [], todos: [] };
 const stage = document.getElementById("stage");
@@ -44,91 +45,104 @@ else {
 }
 
 /* ---------- weather (Beaverton, Fahrenheit) from Open-Meteo: free, no key ---------- */
-const WX_URL = "https://api.open-meteo.com/v1/forecast?latitude=45.4871&longitude=-122.8037&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=America%2FLos_Angeles&forecast_days=7";
+const LAT = 45.4871, LON = -122.8037, TZQ = "America%2FLos_Angeles";
+const WX_URL = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m,is_day&daily=temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=${TZQ}&forecast_days=2`;
+const AQ_URL = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${LAT}&longitude=${LON}&current=us_aqi&timezone=${TZQ}`;
 let WX = null;
-try { WX = JSON.parse(localStorage.getItem("daybook-tv-wx") || "null"); } catch {}
+try { WX = JSON.parse(localStorage.getItem("daybook-tv-wx2") || "null"); } catch {}
 async function loadWeather() {
   try {
     const r = await fetch(WX_URL, { cache: "no-store" }); if (!r.ok) return;
     const j = await r.json(); if (!j.current || !j.daily) return;
-    WX = { at: Date.now(), now: j.current, daily: j.daily };
-    try { localStorage.setItem("daybook-tv-wx", JSON.stringify(WX)); } catch {}
+    let aqi = WX && Date.now() - WX.at < 3 * 3600e3 ? WX.aqi : null;
+    try { const a = await fetch(AQ_URL, { cache: "no-store" }).then(x => x.json()); if (a.current && a.current.us_aqi != null) aqi = a.current.us_aqi; } catch {}
+    WX = { at: Date.now(), now: j.current, daily: j.daily, aqi };
+    try { localStorage.setItem("daybook-tv-wx2", JSON.stringify(WX)); } catch {}
     render();
   } catch {}
 }
 loadWeather(); setInterval(loadWeather, 20 * 60 * 1000);
-// WMO weather codes -> words and an icon
-function wxInfo(code) {
+// US Air Quality Index -> words (EPA bands)
+const aqiWord = n => n == null ? "" : n <= 50 ? "Good" : n <= 100 ? "Moderate" : n <= 150 ? "Unhealthy for some" : n <= 200 ? "Unhealthy" : n <= 300 ? "Very unhealthy" : "Hazardous";
+// WMO weather codes -> picture
+function wxKind(code) {
   const c = +code;
-  if (c === 0) return ["Clear", "sun"]; if (c === 1) return ["Mostly clear", "sun"]; if (c === 2) return ["Partly cloudy", "part"]; if (c === 3) return ["Cloudy", "cloud"];
-  if (c === 45 || c === 48) return ["Fog", "fog"];
-  if (c >= 51 && c <= 57) return [c === 51 ? "Light drizzle" : c === 55 ? "Heavy drizzle" : c >= 56 ? "Freezing drizzle" : "Drizzle", "rain"];
-  if (c >= 61 && c <= 67) return [c === 61 ? "Light rain" : c === 65 ? "Heavy rain" : c >= 66 ? "Freezing rain" : "Rain", "rain"];
-  if (c >= 71 && c <= 77) return [c === 71 ? "Light snow" : c === 75 ? "Heavy snow" : "Snow", "snow"];
-  if (c >= 80 && c <= 82) return [c === 82 ? "Heavy showers" : "Showers", "rain"];
-  if (c === 85 || c === 86) return ["Snow showers", "snow"];
-  if (c >= 95) return ["Thunderstorm", "storm"];
-  return ["", "cloud"];
+  if (c <= 1) return "sun"; if (c === 2) return "part"; if (c === 3) return "cloud"; if (c === 45 || c === 48) return "fog";
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return "snow"; if (c >= 95) return "storm";
+  return (c >= 51 && c <= 67) || (c >= 80 && c <= 82) ? "rain" : "cloud";
 }
-function wxIcon(kind, size, night) {
-  const sun = `<circle cx="24" cy="24" r="9" fill="#f2b01e"/><g stroke="#f2b01e" stroke-width="3" stroke-linecap="round"><path d="M24 4v6M24 38v6M4 24h6M38 24h6M10 10l4 4M34 34l4 4M38 10l-4 4M14 34l-4 4"/></g>`;
-  const moon = `<path d="M30 8a16 16 0 1 0 10 26A13 13 0 0 1 30 8z" fill="#8a96a0"/>`;
-  const cloud = (x = 0, y = 0, f = "#c9d3dc") => `<path transform="translate(${x} ${y})" d="M14 38h22a9 9 0 0 0 0-18 12 12 0 0 0-23-2A8 8 0 0 0 14 38z" fill="${f}" stroke="#7d8b97" stroke-width="2"/>`;
-  const body = { sun: night ? moon : sun, part: `<g transform="translate(-6 -6) scale(.8)">${night ? moon : sun}</g>${cloud(2, 4)}`, cloud: cloud(),
-    fog: `${cloud(0, -6)}<g stroke="#7d8b97" stroke-width="3" stroke-linecap="round"><path d="M8 40h32M12 46h24"/></g>`,
-    rain: `${cloud(0, -6)}<g stroke="#1f5fd1" stroke-width="3" stroke-linecap="round"><path d="M16 38l-3 7M25 38l-3 7M34 38l-3 7"/></g>`,
-    snow: `${cloud(0, -6)}<g fill="#1f5fd1"><circle cx="15" cy="41" r="2.5"/><circle cx="24" cy="44" r="2.5"/><circle cx="33" cy="41" r="2.5"/></g>`,
-    storm: `${cloud(0, -6)}<path d="M25 32l-6 10h6l-4 8 10-12h-6l4-6z" fill="#f2b01e"/>` }[kind] || cloud();
-  return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true" style="flex:none">${body}</svg>`;
+function wxIcon(kind, night) {
+  const defs = `<defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f4f4"/><stop offset="1" stop-color="#a9a9a9"/></linearGradient></defs>`;
+  const sun = `<circle cx="34" cy="30" r="15" fill="#f5b51b"/><g stroke="#f5b51b" stroke-width="4" stroke-linecap="round"><path d="M34 4v6M34 50v6M8 30h6M54 30h6M16 12l4 4M48 44l4 4M52 12l-4 4M20 44l-4 4"/></g>`;
+  const moon = `<path d="M40 8a20 20 0 1 0 14 32A17 17 0 0 1 40 8z" fill="#9aa3ab"/>`;
+  const cloud = `<path d="M22 70h50a18 18 0 0 0 2-36 24 24 0 0 0-46-2 18 18 0 0 0-6 38z" fill="url(#cg)"/>`;
+  const drop = (x, y) => `<path d="M${x} ${y}c-5 7-8 11-8 15a8 8 0 0 0 16 0c0-4-3-8-8-15z" fill="#1f5fd1"/>`;
+  const body = {
+    sun: night ? `<g transform="translate(14 14)">${moon}</g>` : `<g transform="translate(16 18)">${sun}</g>`,
+    part: `<g transform="translate(26 0) scale(.8)">${night ? moon : sun}</g>${cloud}`,
+    cloud, fog: `${cloud}<g stroke="#9aa3ab" stroke-width="5" stroke-linecap="round"><path d="M14 82h68M24 92h48"/></g>`,
+    rain: `${cloud}${drop(48, 70)}`,
+    snow: `${cloud}<g fill="#7fa7e6"><circle cx="34" cy="84" r="5"/><circle cx="50" cy="92" r="5"/><circle cx="66" cy="84" r="5"/></g>`,
+    storm: `${cloud}<path d="M52 62l-12 18h10l-6 16 18-22H52l8-12z" fill="#f5b51b"/>`
+  }[kind] || cloud;
+  return `<svg class="wxi" viewBox="0 0 100 100" aria-hidden="true">${defs}${body}</svg>`;
 }
-const wxDay = k => { if (!WX) return null; const i = WX.daily.time.indexOf(k); return i < 0 ? null : { code: WX.daily.weather_code[i], hi: Math.round(WX.daily.temperature_2m_max[i]), lo: Math.round(WX.daily.temperature_2m_min[i]) }; };
 
-/* ---------- the calendar ---------- */
-const checks = () => (S.settings && Array.isArray(S.settings.checks)) ? S.settings.checks : [];
-const partOfDay = h => h < 5 ? "Night" : h < 12 ? "Morning" : h < 17 ? "Afternoon" : h < 21 ? "Evening" : "Night";
-const monthDay = k => { const [, m, d] = k.split("-").map(Number); return `${d} ${MON[m - 1]}`; };
-function dayItems(k) {
-  const appts = S.appts.filter(a => occurrences(a.date, a.repeat, k, k).length)
-    .map(a => ({ sort: a.time || "00:00", tm: a.time ? fmt12(a.time) : "All day", what: a.title }));
-  const todos = S.todos.filter(t => t.due === k && !t.done).map(t => ({ sort: "99", tm: "To do", what: t.text }));
-  return appts.sort((a, b) => a.sort.localeCompare(b.sort)).concat(todos);
+/* ---------- formatting (US style, as in Nicole's design) ---------- */
+const DAY3 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function usTime(hm, keepZero) {
+  const [h, m] = hm.split(":").map(Number), h12 = h % 12 || 12;
+  return `${h12}${m || keepZero ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "a.m." : "p.m."}`;
 }
+
+/* ---------- the screen ---------- */
+const alertOn = tk => { const a = S.settings && S.settings.tvAlert; return a && a.text && a.text.trim() && (!a.until || tk <= a.until) ? a.text.trim() : ""; };
 function render() {
   if (!started) return;
-  const w = wall(TZ), tk = dayKey(w), nm = w.h * 60 + w.mi, name = (S.settings && S.settings.name) || "Brian";
+  const w = wall(TZ), tk = dayKey(w), nm = w.h * 60 + w.mi;
   const sun = addDays(tk, -weekdayOf(tk)), days = Array.from({ length: 7 }, (_, i) => addDays(sun, i));
-  const cell = k => {
-    const items = dayItems(k), shown = items.slice(0, 5), done = k < tk, today = k === tk;
-    return `<div class="day ${done ? "done" : ""} ${today ? "today" : ""}">
-      <div style="display:flex;flex-direction:column;gap:2px"><span class="nm">${DAYS[weekdayOf(k)]}</span><span class="num">${+k.slice(8)}</span>${today ? `<span class="badge">Today</span>` : ""}
-        ${!done && wxDay(k) ? (f => `<span class="fc" title="${esc(wxInfo(f.code)[0])}">${wxIcon(wxInfo(f.code)[1], 30)}<span>${f.hi}° / ${f.lo}°</span></span>`)(wxDay(k)) : ""}</div>
-      ${shown.map(i => `<div class="it"><span class="tm">${esc(i.tm)}</span><span class="what">${esc(i.what)}</span></div>`).join("")}
-      ${items.length > shown.length ? `<span class="more">+${items.length - shown.length} more</span>` : ""}
-      ${done ? `<svg class="x" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M8 8 L92 92 M92 8 L8 92" vector-effect="non-scaling-stroke"/></svg>` : ""}</div>`;
-  };
-  // today's tasks: each pill/insulin/check time (ticked when logged), then to-dos due today or earlier
-  const dayLogs = S.logs.filter(l => (l.local || "").startsWith(tk));
-  const tasks = checks().flatMap(c => slotsFor(c, dayLogs, nm).map(s => ({ sort: s.t, what: c.name, when: fmt12(s.t), done: s.st === "done" })))
-    .sort((a, b) => a.sort.localeCompare(b.sort))
-    .concat(S.todos.filter(t => !t.done && t.due && t.due <= tk).map(t => ({ what: t.text, when: t.due < tk ? "Overdue" : "", done: false })))
-    .concat(S.todos.filter(t => (t.done && (t.doneAt || "").length && dayKey(wall(TZ, new Date(t.doneAt))) === tk) || (t.lastDone && dayKey(wall(TZ, new Date(t.lastDone))) === tk)).map(t => ({ what: t.text, when: "", done: true })));
-  const todayAppts = dayItems(tk).filter(i => i.tm !== "To do");
-  stage.innerHTML = `<div class="screen">
-    <div class="left">
-      <div class="top"><div><h1>${esc(name)}'s week</h1><p>${esc(monthDay(sun))} – ${esc(monthDay(days[6]))}</p></div>
-        ${WX && Date.now() - WX.at < 6 * 3600e3 ? (() => { const [txt, kind] = wxInfo(WX.now.weather_code), d = wxDay(tk), night = w.h >= 18 || w.h < 7;
-          return `<div class="wx">${wxIcon(kind, 72, night)}<span class="wxt">${Math.round(WX.now.temperature_2m)}°F</span><span class="wxd"><b>${esc(txt)}</b>${d ? `<br>High ${d.hi}° · Low ${d.lo}°` : ""}<br><span class="wxp">Beaverton</span></span></div>`; })() : ""}</div>
-      <div class="week">${days.map(cell).join("")}</div>
+  const fresh = WX && Date.now() - WX.at < 6 * 3600e3, night = fresh ? WX.now.is_day === 0 : (w.h >= 18 || w.h < 7);
+  const wi = fresh && WX.daily.time.indexOf(tk);
+  const header = `<div class="hdr">
+      <div class="when"><p>${DAYS[w.wd]}</p><p>${MON[w.mo - 1]} ${w.d}, ${w.y}</p><p>${usTime(`${w.h}:${w.mi}`, true)}</p></div>
+      ${fresh ? `<div class="wx">${wxIcon(wxKind(WX.now.weather_code), night)}<span class="wxt">${Math.round(WX.now.temperature_2m)}°F</span>
+        <div class="wxd">${wi >= 0 ? `<p>↑ ${Math.round(WX.daily.temperature_2m_max[wi])}° / ↓${Math.round(WX.daily.temperature_2m_min[wi])}°</p>` : ""}
+          <p>Wind: ${Math.round(WX.now.wind_speed_10m)} mph</p><p>Humidity: ${Math.round(WX.now.relative_humidity_2m)}%</p>${WX.aqi != null ? `<p>Air Quality: ${aqiWord(WX.aqi)}</p>` : ""}</div></div>` : ""}
+    </div>`;
+  const alert = alertOn(tk);
+  let body;
+  if (alert) body = `<div class="alert"><p id="alertText">${esc(alert)}</p></div>`;
+  else {
+    // schedule: today's appointments (repeat-aware); struck through an hour after they start
+    const appts = S.appts.filter(a => occurrences(a.date, a.repeat, tk, tk).length)
+      .sort((a, b) => (a.time || "99").localeCompare(b.time || "99"))
+      .map(a => {
+        const past = a.time && (() => { const [h, m] = a.time.split(":").map(Number); return h * 60 + m + 60 <= nm; })();
+        return `<p class="si${past ? " past" : ""}">${a.time ? `${esc(usTime(a.time))}: ` : ""}${esc(a.title)}${a.with ? ` (${esc(a.with)})` : ""}${a.where ? ` - ${esc(a.where)}` : ""}</p>`;
+      });
+    // to-do: open ones due today or earlier; completed: ticked today
+    const doneToday = t => [t.doneAt, t.lastDone].some(x => x && dayKey(wall(TZ, new Date(x))) === tk) && (t.done || t.lastDone);
+    const open = S.todos.filter(t => !t.done && t.due && t.due <= tk).sort((a, b) => (a.due || "").localeCompare(b.due || ""));
+    const done = S.todos.filter(doneToday);
+    body = `<div class="boxes">
+      <div class="box"><h2>Schedule:</h2><div class="list" data-fit>${appts.join("") || `<p class="none">Nothing on the schedule today.</p>`}</div></div>
+      <div class="box"><h2>To Do:</h2><div class="list" data-fit>${open.map(t => `<p class="td"><span class="cb"></span>${esc(t.text)}</p>`).join("") || `<p class="none">Nothing to do today.</p>`}</div>
+        ${done.length ? `<div class="donebox"><h3>Completed :</h3>${done.map(t => `<p>✓ ${esc(t.text)}</p>`).join("")}</div>` : ""}</div>
     </div>
-    <div class="right">
-      <div><p class="big1">${DAYS[w.wd]}</p><p class="big2">${w.d} ${MON[w.mo - 1]} ${w.y}</p>
-        <p class="clock">${esc(fmt12(hmOf(w)))}</p><p class="part">${partOfDay(w.h)}</p></div>
-      <div style="display:flex;flex-direction:column;gap:10px"><h2>Appointments today</h2>
-        ${todayAppts.length ? todayAppts.slice(0, 3).map(a => `<div class="appt"><span class="tm">${esc(a.tm)}</span><span class="what">${esc(a.what)}</span></div>`).join("") : `<p class="none">Nothing booked today.</p>`}</div>
-      <div style="display:flex;flex-direction:column;gap:10px"><h2>Today's tasks</h2>
-        ${tasks.length ? tasks.slice(0, 8).map(t => `<div class="task ${t.done ? "done" : ""}"><span class="box">${t.done ? "✓" : ""}</span><span class="tw">${esc(t.what)}</span><span class="tt">${esc(t.when)}</span></div>`).join("") : `<p class="none">No tasks today.</p>`}</div>
-      <p class="love">Levi made this with love</p>
-    </div></div>${offline ? `<div class="status">Offline: showing the last saved info</div>` : ""}`;
+    <div class="week">${days.map(k => { const d = +k.slice(8), mo = +k.slice(5, 7);
+      return `<div class="wd${k < tk ? " past" : ""}${k === tk ? " today" : ""}"><div class="wh">${DAY3[weekdayOf(k)]}<br>${MON3[mo - 1]} ${d}</div><div class="wb"></div>
+        ${k < tk ? `<svg class="x" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0L100 100M100 0L0 100" vector-effect="non-scaling-stroke"/></svg>` : ""}</div>`; }).join("")}</div>`;
+  }
+  stage.innerHTML = `<div class="screen">${header}${body}<p class="love">Levi made this with love</p></div>${offline ? `<div class="status">Offline: showing the last saved info</div>` : ""}`;
+  // make the alert as big as fits
+  const at = document.getElementById("alertText");
+  if (at) { let f = 150; at.style.fontSize = f + "px"; while (f > 40 && (at.scrollHeight > at.parentElement.clientHeight || at.scrollWidth > at.parentElement.clientWidth)) { f -= 4; at.style.fontSize = f + "px"; } }
+  // if a list is too long for its box, hide the extra lines and say how many more
+  stage.querySelectorAll("[data-fit]").forEach(list => {
+    const items = [...list.children]; let hidden = 0;
+    while (items.length - hidden > 1 && list.scrollHeight > list.clientHeight) { items[items.length - 1 - hidden].style.display = "none"; hidden++; }
+    if (hidden) { const more = document.createElement("p"); more.className = "more"; more.textContent = `+ ${hidden + 1} more`; items[items.length - 1 - hidden].replaceWith(more); }
+  });
   // dim the screen at night (10 pm – 6 am Portland), and nudge it a few pixels so the TV doesn't burn in
   document.getElementById("night").style.opacity = (w.h >= 22 || w.h < 6) ? "0.6" : "0";
   stage.style.marginLeft = `${(w.mi % 5) - 2}px`; stage.style.marginTop = `${(w.mi % 3) - 1}px`;

@@ -1,7 +1,7 @@
 // Daybook: Deborah's app (iPad/iPhone home screen) and the family page. Logs Brian's pills and insulin, appointments, notes, diary, care info.
 import * as D from "./data.js";
 import { BRIAN_TIMEZONE, FAMILY, OWNERS } from "./config.js";
-import { $, esc, pad, DAYS, MON, mins, fmt12, wall, dayKey, hmOf, relDay, daysBetween, prettyDate, ago, slotsFor, valueText, zonedToDate, makeSheet, val, copyText, themeSwitch, nextDate, repeatLabel, REPEAT_OPTIONS, tickTodo, addDays, drawReadings, inRangeText } from "./util.js";
+import { $, esc, pad, DAYS, MON, mins, fmt12, wall, dayKey, hmOf, relDay, daysBetween, prettyDate, ago, slotsFor, valueText, zonedToDate, makeSheet, val, copyText, themeSwitch, nextDate, repeatLabel, REPEAT_OPTIONS, tickTodo, addDays, weekdayOf, drawReadings, inRangeText } from "./util.js";
 themeSwitch();
 import { initCare } from "./care.js";
 import { pandaFace, pandaWave, pandaHeart, emptyPanda } from "./panda.js";
@@ -271,10 +271,37 @@ function renderPeople() {
 
 function renderAll() {
   if ($("app").hidden) return;
-  renderHeader(); renderToday(); renderAppts(); renderTodos(); renderChecks(); renderLog(); renderPeople();
+  renderHeader(); renderToday(); renderTvAlert(); renderAppts(); renderTodos(); renderChecks(); renderLog(); renderPeople();
   C.renderNotes(); C.renderDiary(); C.renderCare();
   if ($("t-report").classList.contains("on") && !sheet.isOpen()) C.renderReport();
   if ($("t-setup").classList.contains("on")) renderPush();
+}
+
+/* ---------- alert on the TV (big text across the TV screen) ---------- */
+const tvAlert = () => { const a = S.settings && S.settings.tvAlert; return a && a.text && a.text.trim() && (!a.until || btk() <= a.until) ? a : null; };
+function renderTvAlert() {
+  const a = tvAlert(), box = $("ovTv"); box.hidden = !a; if (!a) { box.innerHTML = ""; return; }
+  const until = !a.until ? "until you take it down" : a.until === btk() ? "until the end of today" : `until the end of ${DAYS[weekdayOf(a.until)]}`;
+  box.innerHTML = `<div class="tvl"><small>Showing on the TV ${esc(until)}${a.by ? ` · put up by ${esc(a.by)}` : ""}</small><b>${esc(a.text)}</b></div>
+    <div class="row-btns"><button data-tvalert="1">Edit</button><button data-tvdown="1">Take it down</button></div>`;
+}
+function tvAlertSheet() {
+  const a = tvAlert() || { text: "", until: btk() }, tk = btk(), tm = addDays(tk, 1);
+  const pick = !a.until ? "" : a.until === tk ? tk : a.until === tm ? tm : a.until;
+  sheet.open(`<h3>Alert on the TV</h3>
+   <p class="hint">The TV shows this in big capital letters, instead of the schedule and week.</p>
+   <label for="tvT">What should the TV say?</label><textarea id="tvT" rows="3" maxlength="200" placeholder="No coffee, tea, cough syrup, allergy medications today">${esc(a.text)}</textarea>
+   <label for="tvU">Show it</label><select id="tvU">
+     <option value="${tk}" ${pick === tk ? "selected" : ""}>Until the end of today</option>
+     <option value="${tm}" ${pick === tm ? "selected" : ""}>Until the end of tomorrow</option>
+     ${pick && pick !== tk && pick !== tm ? `<option value="${esc(pick)}" selected>Until the end of ${esc(DAYS[weekdayOf(pick)])}</option>` : ""}
+     <option value="" ${!pick ? "selected" : ""}>Until I take it down</option></select>
+   <div class="acts">${tvAlert() ? `<button data-act="delete">Take it down</button>` : ""}<button data-act="cancel">Cancel</button><button class="pri" data-act="save">Show on the TV</button></div>`, mode => {
+    if (mode === "delete") { saveSettings({ tvAlert: null }); return toast("Alert taken down"); }
+    if (!val("tvT")) { sheet.msg("Type what the TV should say."); return false; }
+    saveSettings({ tvAlert: { text: val("tvT"), until: $("tvU").value, by: me(), at: new Date().toISOString() } });
+    toast("Alert is on the TV");
+  });
 }
 
 /* ---------- editors ---------- */
@@ -348,6 +375,8 @@ function goTab(name) {
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
   if (d.tab) { goTab(d.tab); if (d.add) apptSheet(null); }
+  else if (d.tvalert) tvAlertSheet();
+  else if (d.tvdown) { if (b.textContent !== "Tap again to take down") { b.textContent = "Tap again to take down"; return; } saveSettings({ tvAlert: null }); toast("Alert taken down"); }
   else if (d.log) logSheet(d.log);
   else if (d.eappt) apptSheet(d.eappt);
   else if (d.echeck) checkSheet(d.echeck);

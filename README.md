@@ -31,7 +31,9 @@ The home-screen app has its own sign-in, so she must sign in from the home-scree
 Open the same link in Chrome or Edge and sign in with Google. Bookmark it. Chrome and Edge can also install it as an app, from the install icon in the address bar.
 
 ## TV calendar
-A separate screen for the TV, at **https://michaelmullen1999.github.io/daybook/tv**. It shows Brian's week, Sunday to Saturday. Each finished day gets a red X. Alongside are today's appointments and tasks, with pills and insulin ticked when Deborah logs them.
+A separate screen for the TV, at **https://michaelmullen1999.github.io/daybook/tv**. It follows Nicole's design: the day, date and time, Beaverton weather (°F, wind, humidity, air quality), today's schedule (struck through once done) and to-dos (with what's been completed today), and the week, Sunday to Saturday, with an X through finished days.
+
+- **Alert:** in Daybook, tap **Alert on the TV** (Today tab, under Coming up), type the message and choose how long. The TV shows it in big capitals instead of the schedule and week. Edit or take it down from the box at the top of Today.
 
 - **Read-only.** Deborah's app is the master: everything is added and changed there, and the TV updates by itself.
 - **To connect it:** open the TV link in the TV's browser (a Fire TV Stick's Silk browser works well). It shows a 6-letter code. In Daybook, go to **Setup → Connect a TV** and type the code.
