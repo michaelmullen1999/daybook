@@ -100,15 +100,20 @@ function usTime(hm, keepZero) {
 const alertOn = tk => { const a = S.settings && S.settings.tvAlert; if (!a || !a.text || !a.text.trim()) return ""; const on = a.on !== undefined ? !!a.on : (!a.until || tk <= a.until); return on ? a.text.trim() : ""; };
 // Today's appointments: copied from Deborah's Apple Calendar, plus any left in Daybook's own list. Tagged BG / DW / BG & DW in her app.
 const tagKey = uid => String(uid).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 300);
-const tagOf = key => { const t = S.calTags.find(x => x.id === key); return t ? t.who : ""; };
+const tagDoc = key => S.calTags.find(x => x.id === key);
+const tagOf = key => { const t = tagDoc(key); return t && t.who ? t.who : ""; };
+const onTv = key => { const t = tagDoc(key); return !(t && t.tv === false); };   // Deborah can keep an appointment off the TV
 function todaysEvents(tk) {
   const apple = S.calEvents.filter(e => e.date === tk).map(e => ({ key: tagKey(e.uid || e.id), title: e.title || "", time: e.allDay ? "" : (e.time || ""), endTime: e.allDay ? "" : (e.endTime || ""), where: (e.location || "").split("\n")[0] }));
   const own = S.appts.filter(a => occurrences(a.date, a.repeat, tk, tk).length).map(a => ({ key: "appt_" + a.id, title: a.title, time: a.time || "", endTime: "", where: a.where || "" }));
-  return apple.concat(own).map(e => ({ ...e, who: tagOf(e.key) })).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
+  return apple.concat(own).filter(e => onTv(e.key)).map(e => ({ ...e, who: tagOf(e.key) })).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
 }
-// The to-do list in Deborah's priority order: only number 1 shows on the TV
+// The to-do list in Deborah's priority order: only number 1 shows on the TV. The same rules as her app: repeating
+// tasks are due on each of their days (ticked per day in doneDays; older ones count lastDone), one-offs carry over.
+const startOf = (t, tk) => t.start || t.due || tk;
+const doneOn = (t, k) => Array.isArray(t.doneDays) ? t.doneDays.includes(k) : (!!t.lastDone && dayKey(wall(TZ, new Date(t.lastDone))) === k);   // older tasks: lastDone
 function topTask(tk) {
-  return S.todos.filter(t => !t.done && ((t.due || tk) === tk || (t.due && t.due < tk)))
+  return S.todos.filter(t => t.repeat ? (!t.done && occurrences(startOf(t, tk), t.repeat, tk, tk).length && !doneOn(t, tk)) : (!t.done && ((t.due || tk) === tk || (t.due && t.due < tk))))
     .sort((a, b) => ((a.prio ?? 1e9) - (b.prio ?? 1e9)) || (a.due || "").localeCompare(b.due || "") || (a.created || "").localeCompare(b.created || ""))[0];
 }
 function render() {
@@ -137,7 +142,7 @@ function render() {
       return `<p class="si${past ? " past" : ""}">${a.time ? `${esc(usTime(a.time))}: ` : ""}${esc(a.title)}${a.who ? ` (${esc(a.who)})` : ""}${a.where ? ` - ${esc(a.where)}` : ""}</p>`;
     });
     // to-do: just the top one; completed: ticked today
-    const doneToday = t => (t.done && t.doneAt && dayKey(wall(TZ, new Date(t.doneAt))) === tk) || (!t.done && t.lastDone && dayKey(wall(TZ, new Date(t.lastDone))) === tk);
+    const doneToday = t => t.repeat ? doneOn(t, tk) : (t.done && t.doneAt && dayKey(wall(TZ, new Date(t.doneAt))) === tk);
     const top = topTask(tk), open = top ? [top] : [];
     const done = S.todos.filter(doneToday).sort((a, b) => (a.doneAt || a.lastDone || "").localeCompare(b.doneAt || b.lastDone || ""));
     body = `<div class="boxes">

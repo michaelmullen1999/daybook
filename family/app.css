@@ -89,6 +89,8 @@ aside h2{margin-top:18px}aside h2:first-child,aside>div:first-child+h2{margin-to
 .tagbtns .BG{border-color:var(--BG);color:var(--BG)}.tagbtns .DW{border-color:var(--DW);color:var(--DW)}.tagbtns .BGDW{border-color:var(--BGDW);color:var(--BGDW)}
 .tagbtns .BG[aria-pressed=true]{background:var(--BG);color:#fff}.tagbtns .DW[aria-pressed=true]{background:var(--DW);color:#fff}.tagbtns .BGDW[aria-pressed=true]{background:var(--BGDW);color:#fff}
 
+.tvsw{display:flex;align-items:center;gap:8px;margin-top:4px}.tvsw small{font-size:12px;font-weight:700;color:var(--soft)}
+.tvbox .tsi{margin:0 0 8px;font-size:16px}.tvbox .tsi.past{text-decoration:line-through}
 /* medications */
 .slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .slot{background:var(--card);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}

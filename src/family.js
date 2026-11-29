@@ -2,7 +2,7 @@
 // health tracker, to-do priorities, shopping list, and the TV alert. iPad sideways first, iPhone upright.
 import * as D from "./data.js";
 import { BRIAN_TIMEZONE as TZ, OWNERS } from "./config.js";
-import { $, esc, pad, DAYS, MON, fmt12, wall, dayKey, hmOf, ago, zonedToDate, makeSheet, val, themeSwitch, addDays, weekdayOf, tickTodo, daysBetween } from "./util.js";
+import { $, esc, pad, DAYS, MON, fmt12, wall, dayKey, hmOf, ago, zonedToDate, makeSheet, val, themeSwitch, addDays, weekdayOf, tickTodo, daysBetween, occurrences } from "./util.js";
 import { pandaFace, pandaWave, pandaHeart } from "./panda.js";
 themeSwitch();
 
@@ -123,7 +123,9 @@ function alertSheet() {
 /* ---------- calendar (copied from Apple Calendar) ---------- */
 const TAGS = [["BG", "BG"], ["DW", "DW"], ["BG & DW", "BGDW"]];
 const tagCls = who => (TAGS.find(t => t[0] === who) || [0, "none"])[1];
-const tagOf = key => { const t = S.calTags.find(x => x.id === key); return t ? t.who : ""; };
+const tagDoc = key => S.calTags.find(x => x.id === key);
+const tagOf = key => { const t = tagDoc(key); return t && t.who ? t.who : ""; };
+const onTv = key => { const t = tagDoc(key); return !(t && t.tv === false); };   // shown on the TV unless switched off
 const tagKey = uid => String(uid).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 300);
 function occursOn(a, k) { // repeating appointments from before the move to Apple Calendar
   if (k < a.date) return false;
@@ -159,17 +161,32 @@ function renderCalendar() {
       <div><div class="t">${esc(e.title)}</div>
         ${e.location ? `<div class="s">${esc(e.location)} · <a href="https://www.google.com/maps/dir/?api=1&amp;destination=${encodeURIComponent(e.location.replace(/\n/g, ", "))}" target="_blank" rel="noopener"><b>Directions</b></a></div>` : ""}
         ${e.notes ? `<div class="s">${esc(e.notes.slice(0, 400))}</div>` : ""}</div>
-      <div class="tags"><small>${e.who ? "Who" : "Tag who it's for"}</small><div class="tagbtns">${TAGS.map(([w, cl]) => `<button class="${cl}" aria-pressed="${e.who === w}" data-tag="${esc(e.key)}" data-who="${w}" aria-label="${w === "BG" ? "Brian" : w === "DW" ? "Deborah" : "Both"}">${esc(w)}</button>`).join("")}</div></div>
+      <div class="tags"><small>${e.who ? "Who" : "Tag who it's for"}</small><div class="tagbtns">${TAGS.map(([w, cl]) => `<button class="${cl}" aria-pressed="${e.who === w}" data-tag="${esc(e.key)}" data-who="${w}" aria-label="${w === "BG" ? "Brian" : w === "DW" ? "Deborah" : "Both"}">${esc(w)}</button>`).join("")}</div>
+        <span class="tvsw"><small>Show on TV</small><button class="switch green" role="switch" aria-checked="${onTv(e.key)}" aria-label="Show ${esc(e.title)} on the TV" data-tvshow="${esc(e.key)}"></button></span></div>
     </div>`;
   }).join("") : `<p class="empty">Nothing on this day.</p>`;
+  renderCalTv(tk);
   const p = S.priv || {};
   $("calStatus").innerHTML = !p.url ? `Apple Calendar isn't connected yet. <button class="link" data-tab="settings">Connect it in Settings</button>`
     : p.error ? `<span style="color:var(--miss)">Couldn't copy from Apple Calendar: ${esc(p.error)}</span>`
     : p.lastRun ? `Copied from Apple Calendar ${esc(ago(Date.now() - new Date(p.lastRun)))}.` : "Waiting for the first copy from Apple Calendar (a few minutes).";
 }
-function setTag(key, who) {
-  if (tagOf(key) === who) D.removeDoc("calTags", key);
-  else D.saveDoc("calTags", { id: key, who, by: me(), at: nowISO() });
+function saveTag(key, patch) {
+  const t = { ...(tagDoc(key) || {}), ...patch }, who = t.who || "", tv = t.tv !== false;
+  if (!who && tv) D.removeDoc("calTags", key);
+  else D.saveDoc("calTags", { id: key, who, tv, by: me(), at: nowISO() });
+}
+const setTag = (key, who) => saveTag(key, { who: tagOf(key) === who ? "" : who });
+// the TV's Schedule box, as it looks right now (same wording and crossing-out as the TV)
+const usTime = hm => { const [h, m] = hm.split(":").map(Number); return `${h % 12 || 12}${m ? ":" + pad(m) : ""} ${h < 12 ? "a.m." : "p.m."}`; };
+function renderCalTv(tk) {
+  const w = bw(), nm = w.h * 60 + w.mi, mm = hm => { const [h, m] = hm.split(":").map(Number); return h * 60 + m; };
+  const list = eventsOn(tk).filter(e => onTv(e.key)).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
+  const hidden = eventsOn(tk).length - list.length;
+  $("calTv").innerHTML = `<p class="h">Schedule:</p>${list.length ? list.map(e => {
+    const past = e.time && (e.endTime ? mm(e.endTime) <= nm : mm(e.time) + 60 <= nm);
+    return `<p class="tsi${past ? " past" : ""}">${e.time ? esc(usTime(e.time)) + ": " : ""}${esc(e.title)}${e.who ? ` (${esc(e.who)})` : ""}${e.location ? ` - ${esc(e.location.split("\n")[0])}` : ""}</p>`;
+  }).join("") : `<p class="dn">Nothing on the TV's schedule today.</p>`}${hidden ? `<p class="dn" style="margin-top:8px;color:#555">${plural(hidden, "appointment")} hidden from the TV</p>` : ""}`;
 }
 
 /* ---------- medications ---------- */
@@ -381,13 +398,23 @@ $("hForm").addEventListener("submit", ev => {
 /* ---------- to-do ---------- */
 let tDay = "";
 const created = t => t.created || "";
+// Repeating tasks show on every day they're due (an "every day" task every day, "every Thursday" each Thursday), so
+// nothing needs typing in again. Ticking one ticks just that day (doneDays). A missed day doesn't pile up: it simply
+// shows again on its next day. One-off tasks carry over to today until they're done.
+// Older repeating tasks (before 29 Nov 2026) moved their "due" date forward when ticked: due is their start, and
+// lastDone counts as that day being done.
+const startOf = t => t.start || t.due || btk();
+const taskOn = (t, k) => occurrences(startOf(t), t.repeat, k, k).length > 0;
+const doneOn = (t, k) => Array.isArray(t.doneDays) ? t.doneDays.includes(k) : (!!t.lastDone && localOf(t.lastDone).day === k);   // older tasks: lastDone
+const prioSort = (a, b) => ((a.prio ?? 1e9) - (b.prio ?? 1e9)) || (a.due || "").localeCompare(b.due || "") || created(a).localeCompare(created(b));
 function dayTasks(k) {
   const tk = btk();
-  return S.todos.filter(t => !t.done && ((t.due || tk) === k || (k === tk && t.due && t.due < tk)))
-    .sort((a, b) => ((a.prio ?? 1e9) - (b.prio ?? 1e9)) || (a.due || "").localeCompare(b.due || "") || created(a).localeCompare(created(b)));
+  return S.todos.filter(t => t.repeat ? (!t.done && taskOn(t, k) && !doneOn(t, k)) : (!t.done && ((t.due || tk) === k || (k === tk && t.due && t.due < tk)))).sort(prioSort);
 }
-const doneToday = () => { const tk = btk(); return S.todos.filter(t => (t.done && t.doneAt && localOf(t.doneAt).day === tk) || (!t.done && t.lastDone && localOf(t.lastDone).day === tk)).sort((a, b) => (b.doneAt || b.lastDone || "").localeCompare(a.doneAt || a.lastDone || "")); };
+const doneOnDay = k => S.todos.filter(t => t.repeat ? doneOn(t, k) : (t.done && t.doneAt && localOf(t.doneAt).day === k));
+const doneToday = () => doneOnDay(btk()).sort((a, b) => (b.doneAt || b.lastDone || "").localeCompare(a.doneAt || a.lastDone || ""));
 const REP = { daily: "Every day", weekly: "Every week", "2weeks": "Every 2 weeks", monthly: "Every month" };
+const repLabel = t => !t.repeat ? "" : t.repeat === "weekly" ? `Every ${DAYS[weekdayOf(startOf(t))]}` : t.repeat === "2weeks" ? `Every other ${DAYS[weekdayOf(startOf(t))]}` : t.repeat === "monthly" ? `Every month on the ${+startOf(t).slice(8)}` : REP[t.repeat] || "";
 function renderTodo() {
   const tk = btk(); if (!tDay || tDay < tk) tDay = tk;
   const days = Array.from({ length: 7 }, (_, i) => addDays(tk, i));
@@ -397,7 +424,7 @@ function renderTodo() {
   const list = dayTasks(tDay);
   $("tList").innerHTML = list.length ? list.map((t, i) => {
     const top = i === 0 && tDay === tk;
-    const meta = [top ? "On the TV" : "", t.due && t.due < tk ? `From ${shortDay(t.due)}` : "", REP[t.repeat] || "", t.by ? `Added by ${t.by}` : ""].filter(Boolean).join(" · ");
+    const meta = [top ? "On the TV" : "", !t.repeat && t.due && t.due < tk ? `From ${shortDay(t.due)}` : "", repLabel(t), t.by ? `Added by ${t.by}` : ""].filter(Boolean).join(" · ");
     return `<li class="ti ${top ? "top" : ""}" data-id="${esc(t.id)}">
       <span class="hd" aria-hidden="true" title="Drag to change the order"><svg width="20" height="22" viewBox="0 0 20 22"><g fill="currentColor"><circle cx="6" cy="5" r="2"/><circle cx="14" cy="5" r="2"/><circle cx="6" cy="11" r="2"/><circle cx="14" cy="11" r="2"/><circle cx="6" cy="17" r="2"/><circle cx="14" cy="17" r="2"/></g></svg></span>
       <span class="num">${i + 1}</span>
@@ -419,36 +446,46 @@ function moveTask(id, dir) {
   if (i < 0 || j < 0 || j >= ids.length) return;
   [ids[i], ids[j]] = [ids[j], ids[i]]; setOrder(ids);
 }
-function doneTask(id) {
-  const t = S.todos.find(x => x.id === id); if (!t) return;
-  const r = tickTodo(t, true, btk());
-  D.saveTodo({ ...r.todo, prev: { due: t.due || "", lastDone: t.lastDone || null } });
-  toast(r.next ? `Done. Next time: ${longDay(r.next)}` : "Done", () => undoTask(id));
+function doneTask(id, k) {
+  const t = S.todos.find(x => x.id === id); if (!t) return; k = k || (t.repeat ? tDay : btk()) || btk();
+  if (t.repeat) {
+    const was = Array.isArray(t.doneDays) ? t.doneDays : (t.lastDone ? [localOf(t.lastDone).day] : []);
+    const days = [...new Set([...was, k])].sort().slice(-90);
+    D.saveTodo({ ...t, start: startOf(t), doneDays: days, lastDone: k === btk() ? nowISO() : (t.lastDone || null) });
+    toast("Done for " + (k === btk() ? "today" : longDay(k)), () => undoTask(id, k));
+  } else {
+    D.saveTodo({ ...t, done: true, doneAt: nowISO() });
+    toast("Done", () => undoTask(id));
+  }
 }
-function undoTask(id) {
-  const t = S.todos.find(x => x.id === id); if (!t) return;
-  const p = t.prev || {}, back = { ...t, done: false, doneAt: null, prev: null };
-  if (t.repeat) { if (p.due !== undefined) { back.due = p.due; back.lastDone = p.lastDone; } else back.lastDone = null; }
-  D.saveTodo(back); toast("Put back on the list");
+function undoTask(id, k) {
+  const t = S.todos.find(x => x.id === id); if (!t) return; k = k || btk();
+  if (t.repeat) {
+    const was = Array.isArray(t.doneDays) ? t.doneDays : (t.lastDone ? [localOf(t.lastDone).day] : []);
+    D.saveTodo({ ...t, start: startOf(t), doneDays: was.filter(d => d !== k) });
+  } else D.saveTodo({ ...t, done: false, doneAt: null });
+  toast("Put back on the list");
 }
 function todoSheet(id) {
   const t = S.todos.find(x => x.id === id); if (!t) return;
   sheet.open(`<h3>Edit task</h3>
    <label for="teT">Task</label><input id="teT" value="${esc(t.text)}">
-   <div class="two"><div><label for="teD">Day</label><input type="date" id="teD" value="${esc(t.due || btk())}"></div>
+   <div class="two"><div><label for="teD">${t.repeat ? "Starts" : "Day"}</label><input type="date" id="teD" value="${esc(t.repeat ? startOf(t) : (t.due || btk()))}"></div>
    <div><label for="teR">Repeats</label><select id="teR">${[["", "Once"], ...Object.entries(REP)].map(([v, l]) => `<option value="${v}" ${v === (t.repeat || "") ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
    <div class="acts"><button data-act="delete">Delete</button><button data-act="cancel">Cancel</button><button class="pri" data-act="save">Save</button></div>`, mode => {
     if (mode === "delete") { D.deleteTodo(id); return toast("Task deleted", () => D.saveTodo(t)); }
     if (!val("teT")) { sheet.msg("Type the task."); return false; }
     const due = $("teD").value || btk();
-    D.saveTodo({ ...t, text: val("teT"), due, repeat: $("teR").value, prio: due === t.due ? t.prio ?? null : 1e6 }); toast("Task updated");
+    const rep = $("teR").value;
+    D.saveTodo({ ...t, text: val("teT"), due, start: rep ? due : null, repeat: rep, done: rep ? false : !!t.done, prio: (rep || due === t.due) ? t.prio ?? null : 1e6 }); toast("Task updated");
   });
 }
 $("tForm").addEventListener("submit", ev => {
   ev.preventDefault(); const text = val("tText"); if (!text) return;
   const ids = dayTasks(tDay).map(t => t.id);
   setOrder(ids); // number the existing ones, so the new task goes to the bottom
-  D.saveTodo({ id: D.newId(), text, due: tDay || btk(), repeat: $("tRep").value, done: false, by: me(), created: nowISO(), prio: ids.length + 1 });
+  const rep = $("tRep").value;
+  D.saveTodo({ id: D.newId(), text, due: tDay || btk(), start: rep ? (tDay || btk()) : null, repeat: rep, doneDays: [], done: false, by: me(), created: nowISO(), prio: ids.length + 1 });
   $("tText").value = ""; $("tRep").value = ""; toast("Task added");
 });
 // drag to reorder (finger or mouse), using the dotted handle
@@ -685,6 +722,7 @@ document.addEventListener("click", async ev => {
   if (b.id === "calPrev" || b.id === "calNext") { calM += b.id === "calNext" ? 1 : -1; if (calM < 1) { calM = 12; calY--; } if (calM > 12) { calM = 1; calY++; } calSel = `${calY}-${pad(calM)}-01`; return renderCalendar(); }
   if (b.id === "calToday") { calY = 0; return renderCalendar(); }
   if (d.tag) return setTag(d.tag, d.who);
+  if (d.tvshow) { const on = !onTv(d.tvshow); saveTag(d.tvshow, { tv: on }); return toast(on ? "Showing on the TV" : "Hidden from the TV"); }
   if (d.med) return tickMed(d.med, d.slot);
   if (b.id === "medAdd") return medSheet(null);
   if (b.id === "medManage") return manageSheet();
@@ -695,8 +733,8 @@ document.addEventListener("click", async ev => {
   if (b.id === "hPrint") { document.body.classList.add("printing"); setTimeout(() => { window.print(); document.body.classList.remove("printing"); }, 50); return; }
   if (d.hedit) return healthSheet(d.hedit);
   if (d.tday) { tDay = d.tday; return renderTodo(); }
-  if (d.tdone) return doneTask(d.tdone);
-  if (d.tundo) return undoTask(d.tundo);
+  if (d.tdone) return doneTask(d.tdone, d.tk || null);
+  if (d.tundo) return undoTask(d.tundo, d.tk || null);
   if (d.tmove) return moveTask(d.id, +d.tmove);
   if (d.tedit) return todoSheet(d.tedit);
   if (d.photo) return photoSheet(d.photo);

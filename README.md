@@ -8,10 +8,10 @@ Everything runs on Portland, Oregon time. Deborah, Nicole and Levi all see the s
 
 ## What it does
 Redesigned in November 2026 from Nicole's notes after talking with Deborah. Made for the iPad held sideways, and works on an iPhone.
-- **Calendar:** appointments copied from Deborah's **Apple Calendar** (her iPad calendar is the master). Tag each one **BG** (Brian, green), **DW** (Deborah, purple) or **BG & DW** (both, orange). Tap **Directions** for Google Maps.
+- **Calendar:** appointments copied from Deborah's **Apple Calendar** (her iPad calendar is the master). Tag each one **BG** (Brian, green), **DW** (Deborah, purple) or **BG & DW** (both, orange). Tap **Directions** for Google Maps. **On the TV now** shows today's schedule as the TV shows it, and each appointment has a **Show on TV** switch (on unless switched off).
 - **Medications:** tick boxes for **Morning, Noon, Evening and Bed**. Optional amount and dose (or N/A), how many are left, and a warning when they run low. Switch a medicine off when he stops it: past ticks are kept.
 - **Health:** weight, blood pressure, water, food, blood sugar and activity. Date and time fill in by themselves and can be changed. Edit past entries. A report for any measure and dates, with a chart, to print or share.
-- **To-do:** a priority list for each day. Drag to reorder. Number 1 shows on the TV. Ticked ones move to Completed. Repeating tasks.
+- **To-do:** a priority list for each day. Drag to reorder. Number 1 shows on the TV. Ticked ones move to Completed. Repeating tasks show on every day they're due (an "every day" one every day), without waiting for the last one to be ticked; ticking one ticks just that day.
 - **Shopping:** tick items when bought; they move to Recently bought, with **Add again**.
 - **Notes:** post-it notes, pinned ones at the top, search, done notes tucked away. **Add photo** (a letter, label or prescription) and Daybook types out the words on the device itself: nothing is sent anywhere (tesseract.js, in `family/ocr`). Best on printed text; check handwriting before saving.
 - **TV alert:** a switch at the top of every screen puts a message on the TV in big letters.
@@ -40,6 +40,7 @@ A separate screen for the TV, at **https://michaelmullen1999.github.io/daybook/t
 - **Schedule** comes from the Apple Calendar copy, with the BG / DW tags. **To Do** shows only the number 1 task.
 
 - **Read-only.** Deborah's app is the master: everything is added and changed there, and the TV updates by itself.
+- **More than one TV:** connect each one with its own code. They all show the same screen.
 - **To connect it:** open the TV link in the TV's browser (a Fire TV Stick's Silk browser works well). It shows a 6-letter code. In Daybook, go to **Settings → Connect a TV** and type the code.
 - It dims from 10 pm to 6 am, shifts a few pixels now and then to protect the screen, and reloads itself at 3 am to pick up updates.
 - It never shows notes, the diary or care info.
