@@ -779,6 +779,16 @@ if (!navigator.onLine) $("offline").hidden = false;
 $("hpanda").innerHTML = pandaFace(44);
 document.querySelectorAll(".love").forEach(p => p.insertAdjacentHTML("afterbegin", pandaHeart(p.classList.contains("small-love") ? 40 : 56)));
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+// updates: a new version of Daybook loads by itself when the app is opened or comes back to the front, or every few
+// minutes when nobody is in the middle of typing or a sheet (each build stamps app.js?v=...)
+const myV = ((document.querySelector('script[src*="app.js"]') || {}).src || "").split("v=")[1] || "";
+async function newVersion() {
+  if (!myV || !navigator.onLine) return false;
+  try { const h = await fetch("./?u=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : ""); const v = (h.match(/app\.js\?v=([a-z0-9]+)/) || [])[1]; return !!v && v !== myV; } catch { return false; }
+}
+const busy = () => sheet.isOpen() || dragging || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) || ($("nText") && $("nText").value.trim()) || nPending.length;
+document.addEventListener("visibilitychange", async () => { if (!document.hidden && !busy() && await newVersion()) location.reload(); });
+setInterval(async () => { if (!document.hidden && !busy() && await newVersion()) location.reload(); }, 5 * 60 * 1000);
 // keep the clock and "today" fresh; don't redraw under someone's fingers
 setInterval(() => {
   if (sheet.isOpen() || dragging) return;

@@ -181,5 +181,11 @@ let lock = null;
 async function wake() { try { if ("wakeLock" in navigator && !lock) { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => { lock = null; }); } } catch {} }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
 wake();
+// pick up a new version of the TV page within a couple of minutes (each build stamps app.js?v=...)
+const myV = ((document.querySelector('script[src*="app.js"]') || {}).src || "").split("v=")[1] || "";
+setInterval(async () => {
+  if (!myV || !navigator.onLine) return;
+  try { const h = await fetch("./?u=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : ""); const v = (h.match(/app\.js\?v=([a-z0-9]+)/) || [])[1]; if (v && v !== myV) location.reload(); } catch {}
+}, 2 * 60 * 1000);
 // reload once a day at 3 am to pick up app updates
 setInterval(() => { const w = wall(TZ); if (w.h === 3 && w.mi === 0) location.reload(); }, 60000);
