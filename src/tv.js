@@ -154,8 +154,8 @@ function render() {
       // that day's forecast (like a phone's weather app) for today and the days ahead
       const fi = fresh && k >= tk ? WX.daily.time.indexOf(k) : -1, code = fi >= 0 && WX.daily.weather_code ? WX.daily.weather_code[fi] : null;
       const fc = fi >= 0 && code != null ? `${wxIcon(wxKind(code), false)}<span class="fct">${Math.round(WX.daily.temperature_2m_max[fi])}°/${Math.round(WX.daily.temperature_2m_min[fi])}°</span>` : "";
-      const name = k === tk ? "Today" : k === addDays(tk, 1) ? "Tomorrow" : DAY3[weekdayOf(k)];
-      return `<div class="wd${k < tk ? " past" : ""}${k === tk ? " today" : ""}"><div class="wh">${name}<br>${MON3[mo - 1]} ${d}</div><div class="wb">${fc}</div>
+      const rel = k === tk ? "Today · " : k === addDays(tk, 1) ? "Tomorrow · " : "";
+      return `<div class="wd${k < tk ? " past" : ""}${k === tk ? " today" : ""}"><div class="wh"><b>${DAYS[weekdayOf(k)]}</b><span>${rel}${MON3[mo - 1]} ${d}</span></div><div class="wb">${fc}</div>
         ${k < tk ? `<svg class="x" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0L100 100M100 0L0 100" vector-effect="non-scaling-stroke"/></svg>` : ""}</div>`; }).join("")}</div>`;
   }
   stage.innerHTML = `<div class="screen">${header}${body}<p class="love">Levi made this with love</p></div>${offline ? `<div class="status">Offline: showing the last saved info</div>` : ""}`;
