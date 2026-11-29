@@ -44,8 +44,8 @@ else {
   });
 }
 
-/* ---------- weather (Beaverton, Fahrenheit) from Open-Meteo: free, no key ---------- */
-const LAT = 45.4871, LON = -122.8037, TZQ = "America%2FLos_Angeles";
+/* ---------- weather (ZIP 97008, Beaverton OR, Fahrenheit) from Open-Meteo: free, no key ---------- */
+const LAT = 45.4604, LON = -122.8025, TZQ = "America%2FLos_Angeles";
 const WX_URL = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m,is_day&daily=temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=${TZQ}&forecast_days=2`;
 const AQ_URL = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${LAT}&longitude=${LON}&current=us_aqi&timezone=${TZQ}`;
 let WX = null;
