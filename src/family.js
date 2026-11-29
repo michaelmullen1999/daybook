@@ -6,7 +6,7 @@ import { $, esc, pad, DAYS, MON, fmt12, wall, dayKey, hmOf, ago, zonedToDate, ma
 import { pandaFace, pandaWave, pandaHeart } from "./panda.js";
 themeSwitch();
 
-const S = { settings: null, priv: null, appts: [], calEvents: [], calTags: [], todos: [], meds: [], medLogs: [], health: [], shopping: [], family: [], devices: [] };
+const S = { settings: null, priv: null, appts: [], calEvents: [], calTags: [], todos: [], meds: [], medLogs: [], health: [], shopping: [], notes: [], photos: [], family: [], devices: [] };
 const sheet = makeSheet();
 const unsubs = [];
 let user = null, started = false;
@@ -50,7 +50,7 @@ function showNotAllowed() {
     <div class="row-btns"><button id="gOut">Use a different Google account</button></div>`);
   $("gOut").addEventListener("click", () => D.signOut());
 }
-const NAMES = { settings: "settings", private: "priv", appts: "appts", calEvents: "calEvents", calTags: "calTags", todos: "todos", meds: "meds", medLogs: "medLogs", health: "health", shopping: "shopping", family: "family", devices: "devices" };
+const NAMES = { settings: "settings", private: "priv", appts: "appts", calEvents: "calEvents", calTags: "calTags", todos: "todos", meds: "meds", medLogs: "medLogs", health: "health", shopping: "shopping", notes: "notes", photos: "photos", family: "family", devices: "devices" };
 D.onUser(u => {
   user = u; unsubs.splice(0).forEach(f => f()); started = false;
   if (!u || u.isAnonymous) return showSignIn();
@@ -83,6 +83,7 @@ function renderAll() {
   else if (tab === "health") renderHealth();
   else if (tab === "todo") renderTodo();
   else if (tab === "shopping") renderShopping();
+  else if (tab === "notes") renderNotes();
   else if (tab === "settings") renderSettings();
 }
 
@@ -491,6 +492,111 @@ $("sForm").addEventListener("submit", ev => {
   D.saveDoc("shopping", { id: D.newId(), text, added: nowISO(), by: me(), bought: null });
 });
 
+/* ---------- notes, with photos whose words are typed out on the device ---------- */
+// Old notes (from before the redesign) use the same fields: text, photos (ids in the photos collection), pinned, done.
+let nPending = [], nSearch = "", nShowDone = false;
+const photoOf = id => S.photos.find(p => p.id === id);
+const safeImg = d => (typeof d === "string" && d.startsWith("data:image/")) ? d : "";
+const noteSort = (a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updated || b.created || "").localeCompare(a.updated || a.created || "");
+function noteCard(n) {
+  const ph = (n.photos || []).map(photoOf).filter(Boolean);
+  return `<div class="note ${n.pinned ? "pinned" : ""}">
+    ${n.text ? `<div class="tx">${esc(n.text)}</div>` : ""}
+    ${ph.length ? `<div class="thumbs">${ph.map(p => `<button data-photo="${esc(p.id)}" aria-label="Open photo"><img alt="" src="${safeImg(p.data)}"></button>`).join("")}</div>` : ""}
+    <div class="meta">${n.pinned ? "Pinned · " : ""}${esc(n.by || "")}${(n.updated || n.created) ? ` · ${esc(ago(Date.now() - new Date(n.updated || n.created)))}` : ""}</div>
+    <div class="acts">${n.done ? `<button data-nundo="${esc(n.id)}">Put back</button>` : `<button data-npin="${esc(n.id)}">${n.pinned ? "Unpin" : "Pin"}</button><button data-ndone="${esc(n.id)}">Done</button>`}<button data-nedit="${esc(n.id)}">Edit</button></div></div>`;
+}
+function renderNotes() {
+  const q = nSearch.trim().toLowerCase(), match = n => !q || (n.text || "").toLowerCase().includes(q);
+  const open = S.notes.filter(n => !n.done && match(n)).sort(noteSort), done = S.notes.filter(n => n.done && match(n)).sort(noteSort);
+  $("nCount").textContent = S.notes.filter(n => !n.done).length ? `${S.notes.filter(n => !n.done).length} open` : "";
+  $("nList").innerHTML = open.length ? open.map(noteCard).join("") : `<p class="empty">${q ? "No notes match that." : "No notes yet."}</p>`;
+  $("nDone").innerHTML = done.length ? `<div class="row-btns"><button id="nDoneToggle" aria-expanded="${nShowDone}">${nShowDone ? "Hide" : "Show"} done notes (${done.length})</button></div>${nShowDone ? `<div class="notes">${done.map(noteCard).join("")}</div>` : ""}` : "";
+  $("nPending").innerHTML = nPending.map((p, i) => `<span><img alt="Photo to add" src="${safeImg(p)}"><button type="button" class="x" data-unphoto="${i}" aria-label="Remove photo">×</button></span>`).join("");
+}
+const saveNote = n => D.saveDoc("notes", { ...n, updated: nowISO() });
+// photos are shrunk on the device so each one is well under Firestore's 1 MB limit
+const loadImg = file => new Promise((ok, bad) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => ok({ im, done: () => URL.revokeObjectURL(u) }); im.onerror = () => { URL.revokeObjectURL(u); bad(new Error("bad image")); }; im.src = u; });
+function drawScaled(im, max) { const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); return c; }
+function forStorage(im) { for (const [max, q] of [[1400, .8], [1200, .7], [1000, .6], [800, .55]]) { const d = drawScaled(im, max).toDataURL("image/jpeg", q); if (d.length < 700000) return d; } return drawScaled(im, 640).toDataURL("image/jpeg", .5); }
+// Reading the words: tesseract.js, loaded from Daybook's own site only when a photo is added. Nothing leaves the device.
+let ocrWorker = null, ocrLoading = null;
+function ocrReady(onStep) {
+  if (ocrWorker) return Promise.resolve(ocrWorker);
+  if (!ocrLoading) ocrLoading = (async () => {
+    if (!window.Tesseract) await new Promise((ok, bad) => { const sc = document.createElement("script"); sc.src = new URL("ocr/tesseract.min.js", location.href).href; sc.onload = ok; sc.onerror = () => bad(new Error("couldn't load")); document.head.appendChild(sc); });
+    const base = new URL("ocr/", location.href).href;
+    ocrWorker = await window.Tesseract.createWorker("eng", 1, { workerPath: base + "worker.min.js", corePath: base, langPath: base.replace(/\/$/, ""), logger: m => onStep && onStep(m) });
+    return ocrWorker;
+  })().catch(e => { ocrLoading = null; throw e; });
+  return ocrLoading;
+}
+async function readText(source, onStep) {
+  const w = await ocrReady(onStep);
+  const r = await w.recognize(source);
+  return (r.data && r.data.text || "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+const ocrMsg = m => { const p = m && typeof m.progress === "number" ? Math.round(m.progress * 100) : null; return m && m.status === "recognizing text" ? `Reading the words… ${p ?? 0}%` : "Getting ready to read the words (only slow the first time)…"; };
+$("nFile").addEventListener("change", async ev => {
+  const files = [...ev.target.files].slice(0, 4); ev.target.value = "";
+  for (const f of files) {
+    let img; try { img = await loadImg(f); } catch { toast("Couldn't use that photo"); continue; }
+    nPending.push(forStorage(img.im)); renderNotes();
+    $("nOcr").textContent = ocrMsg(null);
+    try {
+      const text = await readText(drawScaled(img.im, 2200), m => { $("nOcr").textContent = ocrMsg(m); });
+      if (text) { const t = $("nText"); t.value = (t.value.trim() ? t.value.trim() + "\n\n" : "") + text; $("nOcr").textContent = "Words from the photo are in the note. Check them, then save."; }
+      else $("nOcr").textContent = "No words found in that photo. The photo is still added.";
+    } catch (e) { console.error(e); $("nOcr").textContent = "Couldn't read the words this time. The photo is still added."; }
+    img.done();
+  }
+});
+$("nForm").addEventListener("submit", ev => {
+  ev.preventDefault(); const text = $("nText").value.trim();
+  if (!text && !nPending.length) return toast("The note is empty.");
+  const id = D.newId(), ids = nPending.map(data => { const pid = D.newId(); D.saveDoc("photos", { id: pid, noteId: id, data, by: me(), created: nowISO() }); return pid; });
+  saveNote({ id, text, photos: ids, pinned: $("nPin").checked, done: false, by: me(), created: nowISO() });
+  $("nText").value = ""; $("nPin").checked = false; nPending = []; $("nOcr").textContent = ""; renderNotes(); toast("Note saved");
+});
+$("nSearch").addEventListener("input", ev => { nSearch = ev.target.value; renderNotes(); });
+function noteSheet(id) {
+  const n = S.notes.find(x => x.id === id); if (!n) return;
+  sheet.open(`<h3>Edit note</h3>
+   <label for="neT">Note</label><textarea id="neT" rows="8">${esc(n.text || "")}</textarea>
+   ${(n.photos || []).length ? `<p class="hint">${plural(n.photos.length, "photo")}. Tap a photo on the note to see it, read its words, or remove it.</p>` : ""}
+   <label style="display:flex;align-items:center;gap:10px;font-weight:700;margin-top:12px"><input type="checkbox" id="neP" ${n.pinned ? "checked" : ""}> Pin to the top</label>
+   <div class="acts"><button data-act="delete">Delete</button><button data-act="cancel">Cancel</button><button class="pri" data-act="save">Save</button></div>`, mode => {
+    if (mode === "delete") { (n.photos || []).forEach(pid => D.removeDoc("photos", pid)); D.removeDoc("notes", id); return toast("Note deleted"); }
+    if (!val("neT") && !(n.photos || []).length) { sheet.msg("The note is empty."); return false; }
+    saveNote({ ...n, text: $("neT").value.trim(), pinned: $("neP").checked }); toast("Note saved");
+  });
+}
+function photoSheet(pid) {
+  const p = photoOf(pid); if (!p) return;
+  const n = S.notes.find(x => (x.photos || []).includes(pid));
+  sheet.open(`<h3>Photo</h3><img class="bigphoto" alt="Photo from a note" src="${safeImg(p.data)}">
+   <p class="small" id="phMsg" aria-live="polite"></p><div id="phText"></div>
+   <div class="acts"><button data-act="delete">Remove photo</button><button type="button" id="phRead">Type out the words</button><button class="pri" data-act="cancel">Close</button></div>`, mode => {
+    if (mode !== "delete") return;
+    D.removeDoc("photos", pid);
+    if (n) saveNote({ ...n, photos: n.photos.filter(x => x !== pid) });
+    toast("Photo removed");
+  });
+  $("phRead").addEventListener("click", async () => {
+    $("phRead").disabled = true; $("phMsg").textContent = ocrMsg(null);
+    try {
+      const im = new Image(); await new Promise((ok, bad) => { im.onload = ok; im.onerror = bad; im.src = safeImg(p.data); });
+      const text = await readText(drawScaled(im, 2200), m => { const el = $("phMsg"); if (el) el.textContent = ocrMsg(m); });
+      if (!$("phMsg")) return;
+      if (!text) { $("phMsg").textContent = "No words found in this photo."; return; }
+      $("phMsg").textContent = "Here are the words. Add them to the note?";
+      $("phText").innerHTML = `<div class="ocrtext">${esc(text)}</div><div class="row-btns"><button class="pri" type="button" id="phAdd">Add to the note</button></div>`;
+      $("phAdd").addEventListener("click", () => { const cur = S.notes.find(x => x.id === (n && n.id)); if (cur) { saveNote({ ...cur, text: ((cur.text || "").trim() ? cur.text.trim() + "\n\n" : "") + text }); toast("Added to the note"); } $("phAdd").disabled = true; });
+    } catch (e) { console.error(e); if ($("phMsg")) $("phMsg").textContent = "Couldn't read the words this time."; }
+    finally { if ($("phRead")) $("phRead").disabled = false; }
+  });
+}
+
 /* ---------- settings ---------- */
 const pushId = () => { try { return localStorage.getItem("daybook-push") || ""; } catch { return ""; } };
 let pushOk = null;
@@ -593,6 +699,13 @@ document.addEventListener("click", async ev => {
   if (d.tundo) return undoTask(d.tundo);
   if (d.tmove) return moveTask(d.id, +d.tmove);
   if (d.tedit) return todoSheet(d.tedit);
+  if (d.photo) return photoSheet(d.photo);
+  if (d.nedit) return noteSheet(d.nedit);
+  if (d.npin) { const n = S.notes.find(x => x.id === d.npin); if (n) saveNote({ ...n, pinned: !n.pinned }); return; }
+  if (d.ndone) { const n = S.notes.find(x => x.id === d.ndone); if (n) { saveNote({ ...n, done: true, pinned: false }); toast("Note moved to done", () => saveNote({ ...n })); } return; }
+  if (d.nundo) { const n = S.notes.find(x => x.id === d.nundo); if (n) saveNote({ ...n, done: false }); return; }
+  if (d.unphoto !== undefined) { nPending.splice(+d.unphoto, 1); return renderNotes(); }
+  if (b.id === "nDoneToggle") { nShowDone = !nShowDone; return renderNotes(); }
   if (d.sbuy) { const i = S.shopping.find(x => x.id === d.sbuy); if (i) { D.saveDoc("shopping", { ...i, bought: nowISO(), boughtBy: me() }); toast(`${i.text} bought`, () => D.saveDoc("shopping", { ...i, bought: null })); } return; }
   if (d.sdel) { const i = S.shopping.find(x => x.id === d.sdel); if (i) { D.removeDoc("shopping", i.id); toast(`${i.text} deleted`, () => D.saveDoc("shopping", i)); } return; }
   if (d.sagain) { const i = S.shopping.find(x => x.id === d.sagain); if (i) { if (S.shopping.some(x => !x.bought && x.text.toLowerCase() === i.text.toLowerCase())) return toast(`${i.text} is already on the list`); D.saveDoc("shopping", { id: D.newId(), text: i.text, added: nowISO(), by: me(), bought: null }); toast(`${i.text} added to the list`); } return; }

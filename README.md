@@ -13,10 +13,11 @@ Redesigned in November 2026 from Nicole's notes after talking with Deborah. Made
 - **Health:** weight, blood pressure, water, food, blood sugar and activity. Date and time fill in by themselves and can be changed. Edit past entries. A report for any measure and dates, with a chart, to print or share.
 - **To-do:** a priority list for each day. Drag to reorder. Number 1 shows on the TV. Ticked ones move to Completed. Repeating tasks.
 - **Shopping:** tick items when bought; they move to Recently bought, with **Add again**.
+- **Notes:** post-it notes, pinned ones at the top, search, done notes tucked away. **Add photo** (a letter, label or prescription) and Daybook types out the words on the device itself: nothing is sent anywhere (tesseract.js, in `family/ocr`). Best on printed text; check handwriting before saving.
 - **TV alert:** a switch at the top of every screen puts a message on the TV in big letters.
 - **Settings:** Apple Calendar link, TV, reminders, who can use the app, backup, light or dark.
 
-The old Notes, Diary, Care info, Emergency and Doctor report screens were removed. Their data is still kept, and **Settings → Download everything** saves it all.
+The old Diary, Care info, Emergency and Doctor report screens were removed (Notes came back as its own tab). Their data is still kept, and **Settings → Download everything** saves it all.
 
 ## Put it on Deborah's iPad or iPhone (2 minutes)
 1. Open **https://michaelmullen1999.github.io/daybook/** in **Safari**.

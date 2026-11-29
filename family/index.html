@@ -35,6 +35,7 @@
   <button data-tab="health">Health</button>
   <button data-tab="todo">To-do</button>
   <button data-tab="shopping">Shopping</button>
+  <button data-tab="notes">Notes</button>
   <button data-tab="settings">Settings</button>
   <p class="love small-love">Levi made this for you and Brian with love.</p>
 </nav>
@@ -115,6 +116,27 @@
   </div>
 </section>
 
+<section class="tab" id="t-notes">
+  <div class="split nsplit">
+    <form class="panel" id="nForm" autocomplete="off">
+      <h2>Add a note</h2>
+      <label class="sr" for="nText">Note</label><textarea id="nText" rows="5" placeholder="Write a note, or add a photo of a letter, label or prescription and Daybook will type out the words."></textarea>
+      <div class="nphotos" id="nPending"></div>
+      <p class="small" id="nOcr" aria-live="polite"></p>
+      <div class="row-btns"><label class="filebtn"><input type="file" id="nFile" accept="image/*" multiple hidden><span>Add photo</span></label>
+        <label style="display:flex;align-items:center;gap:8px;font-weight:700;margin:0"><input type="checkbox" id="nPin"> Pin to the top</label></div>
+      <div class="row-btns" style="margin-top:0"><button class="pri" style="flex:1">Save note</button></div>
+      <p class="small">Typing out the words works best on printed text. Handwriting may not come out well, so check it before saving.</p>
+    </form>
+    <div>
+      <div class="shead"><h2>Notes</h2><span class="small" id="nCount"></span></div>
+      <label class="sr" for="nSearch">Search notes</label><input id="nSearch" type="search" placeholder="Search notes…" style="margin-bottom:12px">
+      <div class="notes" id="nList"></div>
+      <div id="nDone"></div>
+    </div>
+  </div>
+</section>
+
 <section class="tab" id="t-settings">
   <div class="settings">
   <div>
@@ -167,6 +189,7 @@
   <button data-tab="health"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l2-5 4 10 2-5h7" fill="none" stroke="currentColor" stroke-width="2"/></svg>Health</button>
   <button data-tab="todo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 12l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2"/></svg>To-do</button>
   <button data-tab="shopping"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h3l2 11h11l2-8H7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="19" r="1.6" fill="currentColor"/><circle cx="17" cy="19" r="1.6" fill="currentColor"/></svg>Shopping</button>
+  <button data-tab="notes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 11h8M8 15h8M8 7h5" stroke="currentColor" stroke-width="2"/></svg>Notes</button>
 </nav>
 </div>
 

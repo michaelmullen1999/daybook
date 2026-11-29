@@ -29,7 +29,7 @@ cpSync("tv/index.html", `${out}/tv/index.html`);
 for (const f of ["fonts.css", "fonts"]) cpSync(`www/${f}`, `${out}/tv/${f}`, { recursive: true });
 cpSync("tv/fonts", `${out}/tv/fonts`, { recursive: true }); // Montserrat + Open Sans (SIL OFL) for Nicole's TV design
 cpSync("family/index.html", `${out}/index.html`);
-for (const f of ["manifest.webmanifest", "sw.js", "icons", "app.css"]) cpSync(`family/${f}`, `${out}/${f}`, { recursive: true });
+for (const f of ["manifest.webmanifest", "sw.js", "icons", "app.css", "ocr"]) cpSync(`family/${f}`, `${out}/${f}`, { recursive: true });
 for (const f of ["style.css", "fonts.css", "fonts"]) cpSync(`www/${f}`, `${out}/${f}`, { recursive: true });
 writeFileSync(`${out}/.nojekyll`, "");
 writeFileSync(`${out}/version.json`, JSON.stringify({ version: APP_VERSION }));
