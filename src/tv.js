@@ -148,7 +148,7 @@ function render() {
     body = `<div class="boxes">
       <div class="box"><h2>Schedule:</h2><div class="list" data-fit>${appts.join("") || `<p class="none">Nothing on the schedule today.</p>`}</div></div>
       <div class="box"><h2>To Do:</h2><div class="list" data-fit>${open.map(t => `<p class="td"><span class="cb"></span>${esc(t.text)}</p>`).join("") || `<p class="none">Nothing to do today.</p>`}</div>
-        ${done.length ? `<div class="donebox"><h3>Completed :</h3>${done.slice(0, 5).map(t => `<p>✓ ${esc(t.text)}</p>`).join("")}${done.length > 5 ? `<p>+ ${done.length - 5} more</p>` : ""}</div>` : ""}</div>
+        ${done.length ? `<div class="donebox"><h3>Completed:</h3>${done.slice(0, 5).map(t => `<p>✓ ${esc(t.text)}</p>`).join("")}${done.length > 5 ? `<p>+ ${done.length - 5} more</p>` : ""}</div>` : ""}</div>
     </div>
     <div class="week">${days.map(k => { const d = +k.slice(8), mo = +k.slice(5, 7);
       // that day's forecast (like a phone's weather app) for today and the days ahead

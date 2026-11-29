@@ -435,7 +435,7 @@ function renderTodo() {
       <button class="ed" data-tedit="${esc(t.id)}">Edit</button></li>`;
   }).join("") : `<li class="empty">Nothing on the list for ${tDay === tk ? "today" : longDay(tDay)}.</li>`;
   const top = dayTasks(tk)[0], dn = doneToday();
-  $("tvBox").innerHTML = `<p class="h">To Do:</p><p class="cbx">☐ ${top ? esc(top.text) : "Nothing left today"}</p>${dn.length ? `<p class="h2">Completed :</p>${dn.slice(0, 6).map(t => `<p class="dn">✓ ${esc(t.text)}</p>`).join("")}` : ""}`;
+  $("tvBox").innerHTML = `<p class="h">To Do:</p><p class="cbx">☐ ${top ? esc(top.text) : "Nothing left today"}</p>${dn.length ? `<p class="h2">Completed:</p>${dn.slice(0, 6).map(t => `<p class="dn">✓ ${esc(t.text)}</p>`).join("")}` : ""}`;
   $("tDone").innerHTML = dn.length ? dn.map(t => `<div class="drow"><span>${esc(t.text)}</span><button data-tundo="${esc(t.id)}">Undo</button></div>`).join("") : `<p class="empty">Nothing ticked off yet today.</p>`;
 }
 function setOrder(ids) {
