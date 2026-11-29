@@ -46,10 +46,10 @@ else {
 
 /* ---------- weather (ZIP 97008, Beaverton OR, Fahrenheit) from Open-Meteo: free, no key ---------- */
 const LAT = 45.4604, LON = -122.8025, TZQ = "America%2FLos_Angeles";
-const WX_URL = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m,is_day&daily=temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=${TZQ}&forecast_days=2`;
+const WX_URL = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=${TZQ}&forecast_days=8`;
 const AQ_URL = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${LAT}&longitude=${LON}&current=us_aqi&timezone=${TZQ}`;
 let WX = null;
-try { WX = JSON.parse(localStorage.getItem("daybook-tv-wx2") || "null"); } catch {}
+try { WX = JSON.parse(localStorage.getItem("daybook-tv-wx3") || "null"); } catch {}
 async function loadWeather() {
   try {
     const r = await fetch(WX_URL, { cache: "no-store" }); if (!r.ok) return;
@@ -57,7 +57,7 @@ async function loadWeather() {
     let aqi = WX && Date.now() - WX.at < 3 * 3600e3 ? WX.aqi : null;
     try { const a = await fetch(AQ_URL, { cache: "no-store" }).then(x => x.json()); if (a.current && a.current.us_aqi != null) aqi = a.current.us_aqi; } catch {}
     WX = { at: Date.now(), now: j.current, daily: j.daily, aqi };
-    try { localStorage.setItem("daybook-tv-wx2", JSON.stringify(WX)); } catch {}
+    try { localStorage.setItem("daybook-tv-wx3", JSON.stringify(WX)); } catch {}
     render();
   } catch {}
 }
@@ -151,7 +151,11 @@ function render() {
         ${done.length ? `<div class="donebox"><h3>Completed :</h3>${done.slice(0, 5).map(t => `<p>✓ ${esc(t.text)}</p>`).join("")}${done.length > 5 ? `<p>+ ${done.length - 5} more</p>` : ""}</div>` : ""}</div>
     </div>
     <div class="week">${days.map(k => { const d = +k.slice(8), mo = +k.slice(5, 7);
-      return `<div class="wd${k < tk ? " past" : ""}${k === tk ? " today" : ""}"><div class="wh">${DAY3[weekdayOf(k)]}<br>${MON3[mo - 1]} ${d}</div><div class="wb"></div>
+      // that day's forecast (like a phone's weather app) for today and the days ahead
+      const fi = fresh && k >= tk ? WX.daily.time.indexOf(k) : -1, code = fi >= 0 && WX.daily.weather_code ? WX.daily.weather_code[fi] : null;
+      const fc = fi >= 0 && code != null ? `${wxIcon(wxKind(code), false)}<span class="fct">${Math.round(WX.daily.temperature_2m_max[fi])}°/${Math.round(WX.daily.temperature_2m_min[fi])}°</span>` : "";
+      const name = k === tk ? "Today" : k === addDays(tk, 1) ? "Tomorrow" : DAY3[weekdayOf(k)];
+      return `<div class="wd${k < tk ? " past" : ""}${k === tk ? " today" : ""}"><div class="wh">${name}<br>${MON3[mo - 1]} ${d}</div><div class="wb">${fc}</div>
         ${k < tk ? `<svg class="x" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0L100 100M100 0L0 100" vector-effect="non-scaling-stroke"/></svg>` : ""}</div>`; }).join("")}</div>`;
   }
   stage.innerHTML = `<div class="screen">${header}${body}<p class="love">Levi made this with love</p></div>${offline ? `<div class="status">Offline: showing the last saved info</div>` : ""}`;
