@@ -10,6 +10,7 @@ export function onUser(cb) { setTimeout(() => cb({ uid: "mock", email: "deborah@
 export const signInAnon = async () => {}; export const signInGoogle = async () => {}; export const signOut = async () => {};
 export function watch(n, cb) { subs[n] = subs[n] || []; if (n === "private") { subs[n].push(cb); setTimeout(() => cb(S.private || null), 0); return () => {}; } S[n] = S[n] || []; subs[n].push(cb); setTimeout(() => emit(n), 0); return () => {}; }
 export const getAll = async c => S[c] || [];
+export const getRange = async (c, f, a, b) => (S[c] || []).filter(x => x[f] >= a && x[f] <= b);
 export const savePrivate = o => { S.private = { ...(S.private || {}), ...o }; localStorage.setItem(KEY, JSON.stringify(S)); (subs.private || []).forEach(f => f(S.private)); };
 const up = (n, o) => { S[n] = S[n].filter(x => x.id !== o.id).concat(o); emit(n); };
 const del = (n, id) => { S[n] = S[n].filter(x => x.id !== id); emit(n); };

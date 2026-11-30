@@ -80,6 +80,8 @@ export const removeDevice = uid => quiet(deleteDoc(doc(db, "devices", uid)));
 export const addFamily = (email, by) => quiet(setDoc(doc(db, "family", email.trim().toLowerCase()), { by, added: new Date().toISOString() }));
 export const removeFamily = email => quiet(deleteDoc(doc(db, "family", email)));
 // Everything in one collection, once (for the backup file)
+// one-off read of a collection between two values of a field (for older medicine logs)
+export async function getRange(col, field, from, to) { const s = await getDocs(query(collection(db, col), where(field, ">=", from), where(field, "<=", to))); return s.docs.map(x => ({ ...x.data(), id: x.id })); }
 export async function getAll(col) { const s = await getDocs(collection(db, col)); return s.docs.map(d => ({ ...d.data(), id: d.id })); }
 export const savePrivate = obj => quiet(setDoc(doc(db, "private", "calendar"), obj, { merge: true }));
 // Generic documents (meds, health, shopping, calendar tags…)

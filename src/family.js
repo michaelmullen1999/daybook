@@ -200,49 +200,137 @@ const perDay = m => (+m.perDose || 1) * Math.max(1, (m.slots || []).length);
 const daysLeft = m => tracked(m) ? Math.floor(+m.stock / perDay(m)) : null;
 const isLow = m => active(m) && tracked(m) && daysLeft(m) <= (m.warnDays === "" || m.warnDays == null ? 7 : +m.warnDays);
 const medSort = (a, b) => (a.name || "").trim().localeCompare((b.name || "").trim(), undefined, { sensitivity: "base", numeric: true });   // A–Z everywhere
-let mDay = "";
+/* Medications has three views: the day-by-day Log, the List & inventory, and Reports. */
+let mDay = "", mView = "log";
+// medLogs are watched live for the last 60 days; older days are fetched when someone looks at them
+const medWin = () => addDays(btk(), -59), oldLogs = {}, oldBusy = {};
+function logsBetween(from, to) {   // returns the logs, or null while older ones are being fetched (it re-renders when they arrive)
+  const live = S.medLogs.filter(l => l.date >= from && l.date <= to), w = medWin();
+  if (from >= w) return live;
+  const key = `${from}_${to < w ? to : addDays(w, -1)}`;
+  if (oldLogs[key]) return [...oldLogs[key].filter(l => l.date < w), ...live];
+  if (!oldBusy[key]) { oldBusy[key] = true; D.getRange("medLogs", "date", from, to < w ? to : addDays(w, -1)).then(r => { oldLogs[key] = r; renderMeds(); }).catch(() => { oldBusy[key] = false; toast("Couldn't load those older days. Check the internet."); }); }
+  return null;
+}
+const findLog = lid => S.medLogs.find(x => x.id === lid) || Object.values(oldLogs).flat().find(x => x.id === lid);
+const addOld = e => { if (e.date < medWin()) Object.entries(oldLogs).forEach(([key, a]) => { const [f, t] = key.split("_"); if (e.date >= f && e.date <= t && !a.some(x => x.id === e.id)) a.push(e); }); };
+const dropOld = lid => Object.values(oldLogs).forEach(a => { const i = a.findIndex(x => x.id === lid); if (i >= 0) a.splice(i, 1); });
+const fullDay = k => `${longDay(k)} ${k.slice(0, 4)}`;
 function renderMeds() {
-  const tk = btk(); if (!mDay || mDay < tk) mDay = tk;
-  const k = mDay, isToday = k === tk, meds = S.meds.filter(active).sort(medSort);
-  const days = Array.from({ length: 7 }, (_, i) => addDays(tk, i));
-  $("mDays").innerHTML = days.map((d, i) => `<button data-mday="${d}" aria-pressed="${d === k}">${i === 0 ? "Today" : i === 1 ? "Tomorrow" : `${DAY3[weekdayOf(d)]} ${+d.slice(8)}`}</button>`).join("");
-  $("medTitle").textContent = isToday ? "Today's medications" : `Medications for ${longDay(k)}`;
+  document.querySelectorAll("[data-mview]").forEach(b => b.setAttribute("aria-pressed", b.dataset.mview === mView));
+  ["log", "list", "report"].forEach(v => { $("mv-" + v).hidden = v !== mView; });
+  const meds = S.meds.filter(active).sort(medSort), low = meds.filter(isLow);
+  const lowHtml = low.length ? `<div class="banner"><b>Running low:</b> ${low.map(m => `${esc(m.name)}, ${+m.stock} left${daysLeft(m) > 0 ? ` (about ${plural(daysLeft(m), "day")})` : " (out)"}`).join("; ")}.</div>` : "";
+  if (mView === "list") return renderMedList(meds, lowHtml);
+  if (mView === "report") return renderMedReport();
+  const tk = btk(); if (!mDay) mDay = tk;
+  const k = mDay, isToday = k === tk, past = k < tk;
+  $("mDayLabel").textContent = fullDay(k); $("mPick").value = k; $("mToday").disabled = isToday;
+  $("medTitle").textContent = isToday ? "Today's medications" : k === addDays(tk, -1) ? "Yesterday's medications" : k === addDays(tk, 1) ? "Tomorrow's medications" : `Medications for ${longDay(k)}`;
   $("medHint").hidden = isToday;
-  const logOf = (m, s) => S.medLogs.find(l => l.id === `${k}_${m.id}_${s}`);
-  let total = 0, done = 0, skipped = 0;
-  $("medSlots").innerHTML = meds.length ? SLOTS.map(([s, label]) => {
-    const list = meds.filter(m => (m.slots || []).includes(s));
+  $("medHint").innerHTML = past ? "Looking back. If he took something that wasn't ticked, you can still tick it." : "Planning ahead: tap <b>Skip</b> on anything he shouldn't take that day. Ticking happens on the day.";
+  const dayLogs = logsBetween(k, k);
+  if (!dayLogs) { $("medSlots").innerHTML = `<p class="empty">Loading ${esc(longDay(k))}…</p>`; $("medSkips").innerHTML = ""; $("medCount").textContent = ""; return; }
+  const logOf = (m, s) => dayLogs.find(l => l.id === `${k}_${m.id}_${s}`);
+  // on a past day, also show medicines that were logged but have since been switched off
+  const shown = past ? [...meds, ...S.meds.filter(m => !active(m) && dayLogs.some(l => l.med === m.id)).sort(medSort)] : meds;
+  let total = 0, done = 0;
+  $("medSlots").innerHTML = shown.length ? SLOTS.map(([s, label]) => {
+    const list = shown.filter(m => (m.slots || []).includes(s) || logOf(m, s));
     return `<div class="slot"><h3>${label}<span>${fmt12(slotTime(s))}</span></h3>${list.length ? list.map(m => {
       const l = logOf(m, s), d = medDetail(m);
-      if (l && l.skipped) { skipped++;
-        return `<div class="mskip"><span><b>${esc(m.name)}</b><small>Skipped${l.note ? `: ${esc(l.note)}` : ""}${l.by ? ` · ${esc(l.by)}` : ""}</small></span><button data-mwhy="${esc(l.id)}">${l.note ? "Change why" : "Add why"}</button><button data-munskip="${esc(l.id)}">Undo</button></div>`; }
+      if (l && l.skipped) return `<div class="mskip"><span><b>${esc(m.name)}</b><small>Skipped${l.note ? `: ${esc(l.note)}` : ""}${l.by ? ` · ${esc(l.by)}` : ""}</small></span><button data-mwhy="${esc(l.id)}">${l.note ? "Change why" : "Add why"}</button><button data-munskip="${esc(l.id)}">Undo</button></div>`;
       total++; if (l) done++;
-      return `<div class="mrow2"><button class="tick" role="checkbox" aria-checked="${!!l}" data-med="${esc(m.id)}" data-slot="${s}" ${isToday ? "" : 'disabled aria-disabled="true"'}>
+      const when = l ? (l.late ? `Ticked later, on ${shortDay(localOf(l.at).day)}` : `Taken ${fmt12(localOf(l.at).hm)}`) : "";
+      return `<div class="mrow2"><button class="tick" role="checkbox" aria-checked="${!!l}" data-med="${esc(m.id)}" data-slot="${s}" ${k > tk ? 'disabled aria-disabled="true"' : ""}>
         <span class="bx"><svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9l4 4 8-9" fill="none" stroke="#fff" stroke-width="3"/></svg></span>
-        <span><b>${esc(m.name)}</b>${d ? `<small>${esc(d)}</small>` : ""}${l ? `<small>Taken ${esc(fmt12(localOf(l.at).hm))}${l.by ? ` · ${esc(l.by)}` : ""}</small>` : ""}</span></button>
+        <span><b>${esc(m.name)}</b>${d ? `<small>${esc(d)}</small>` : ""}${l ? `<small>${esc(when)}${l.by ? ` · ${esc(l.by)}` : ""}</small>` : past ? `<small class="nolog">Not ticked</small>` : ""}</span></button>
         ${l ? "" : `<button class="skipbtn" data-mskip="${esc(m.id)}" data-slot="${s}" aria-label="Skip ${esc(m.name)}">Skip</button>`}</div>`;
     }).join("") : `<p class="empty">Nothing at this time.</p>`}</div>`;
-  }).join("") : `<div class="panel"><p style="margin:0">No medicines yet. Tap <b>Add a medicine</b> to start the list.</p></div>`;
-  $("medCount").textContent = (total ? (isToday ? `${done} of ${total} taken` : "") : "") + (skipped ? `${total && isToday ? " · " : ""}${skipped} skipped` : "");
-  const low = meds.filter(isLow);
-  $("medLow").innerHTML = low.length ? `<div class="banner"><b>Running low:</b> ${low.map(m => `${esc(m.name)}, ${+m.stock} left${daysLeft(m) > 0 ? ` (about ${plural(daysLeft(m), "day")})` : " (out)"}`).join("; ")}.</div>` : "";
-  // every skipped dose, planned ones first, then the last 14 days, each with its own reason
-  const skips = S.medLogs.filter(l => l.skipped && l.date >= addDays(tk, -14)).sort((a, b) => (b.date >= tk) - (a.date >= tk) || (a.date >= tk ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)) || SLOTS.findIndex(x => x[0] === a.slot) - SLOTS.findIndex(x => x[0] === b.slot) || medSort(a, b));
-  $("medSkips").innerHTML = skips.length ? skips.map(l => `<button class="skh" data-mwhy="${esc(l.id)}"><span class="skd">${l.date === tk ? "Today" : l.date === addDays(tk, 1) ? "Tomorrow" : l.date === addDays(tk, -1) ? "Yesterday" : esc(shortDay(l.date))} · ${esc(slotName(l.slot))}${l.date > tk ? ` <i>planned</i>` : ""}</span><b>${esc(l.name)}</b><span class="skw">${l.note ? esc(l.note) : "No reason given. Tap to add one."}</span></button>`).join("") : `<p class="empty">Nothing skipped in the last 2 weeks.</p>`;
-  $("medSupply").innerHTML = meds.length ? meds.map(m => `<div class="supply"><b>${esc(m.name)}</b><span>${tracked(m) ? `<span class="${isLow(m) ? "low" : ""}">${+m.stock} left · ${plural(daysLeft(m), "day")}</span>` : `<span class="small" style="margin:0">Not tracked</span>`} <button class="link" data-stock="${esc(m.id)}">Update</button></span></div>`).join("") : `<p class="empty">Add a medicine to track how many are left.</p>`;
+  }).join("") : `<div class="panel"><p style="margin:0">No medicines yet. Go to <b>List &amp; inventory</b> and tap <b>Add a medicine</b>.</p></div>`;
+  const skips = dayLogs.filter(l => l.skipped).sort((a, b) => SLOTS.findIndex(x => x[0] === a.slot) - SLOTS.findIndex(x => x[0] === b.slot) || medSort(a, b));
+  $("medCount").textContent = (total ? `${done} of ${total} ${k > tk ? "to take" : "taken"}`.replace(/^0 of (\d+) to take$/, "$1 to take") : "") + (skips.length ? `${total ? " · " : ""}${skips.length} skipped` : "");
+  $("medLow").innerHTML = lowHtml;
+  $("skipHead").textContent = isToday ? "Skipped today" : `Skipped ${k === addDays(tk, -1) ? "yesterday" : k === addDays(tk, 1) ? "tomorrow" : "on " + shortDay(k)}`;
+  $("medSkips").innerHTML = skips.length ? skips.map(l => `<button class="skh" data-mwhy="${esc(l.id)}"><span class="skd">${esc(slotName(l.slot))}${k > tk ? ` <i>planned</i>` : ""}</span><b>${esc(l.name)}</b><span class="skw">${l.note ? esc(l.note) : "No reason given. Tap to add one."}</span></button>`).join("") + `<p class="small">Tap one to change why.</p>` : `<p class="empty">Nothing skipped${isToday ? " today" : " this day"}.</p>`;
 }
-function tickMed(id, s) {
-  const tk = btk(), m = S.meds.find(x => x.id === id); if (!m) return;
-  const lid = `${tk}_${id}_${s}`, l = S.medLogs.find(x => x.id === lid), step = +m.perDose || 1;
+// List & inventory: everything about each medicine in one place, plus the ones he's stopped
+function renderMedList(meds, lowHtml) {
+  $("medLow2").innerHTML = lowHtml;
+  const card = m => {
+    const on = active(m), when = SLOTS.filter(([s]) => (m.slots || []).includes(s)).map(([s, l]) => `${l} (${fmt12(slotTime(s))})`).join(", ");
+    const row = (l, v) => `<div><dt>${l}</dt><dd>${v}</dd></div>`;
+    return `<div class="invc${on ? "" : " off"}"><div class="invh"><b>${esc(m.name)}</b>
+        <span class="invsw"><span class="small">${on ? "Taking now" : "Stopped"}</span><button class="switch green" role="switch" aria-checked="${on}" aria-label="${esc(m.name)}: taking now" data-mact="${esc(m.id)}"></button></span></div>
+      <dl>${row("How many", esc(m.qty || "–"))}${row("Dose", esc(m.dose || "–"))}${row("When", esc(when || "–"))}${m.notes ? row("Notes", esc(m.notes)) : ""}
+      ${row("Supply", tracked(m) ? `<span class="${isLow(m) ? "low" : ""}">${+m.stock} left · about ${plural(daysLeft(m), "day")}</span>` : "Not tracked")}
+      ${tracked(m) ? row("Each tick uses", esc(String(m.perDose || 1))) + row("Warn at", plural(m.warnDays === "" || m.warnDays == null ? 7 : +m.warnDays, "day") + " left") : ""}</dl>
+      <div class="row-btns"><button data-stock="${esc(m.id)}">Update supply</button><button data-medit="${esc(m.id)}">Edit</button></div></div>`;
+  };
+  const stopped = S.meds.filter(m => !active(m)).sort(medSort);
+  $("medInv").innerHTML = (meds.length ? `<div class="invgrid">${meds.map(card).join("")}</div>` : `<p class="empty">No medicines yet. Tap <b>Add a medicine</b>.</p>`)
+    + (stopped.length ? `<h2 style="margin-top:24px">Stopped</h2><p class="small">Switch one back on if he starts taking it again. Past ticks are kept.</p><div class="invgrid">${stopped.map(card).join("")}</div>` : "");
+}
+// Reports: taken, skipped, or one medicine, for any dates
+let rKind = "taken", rFrom = "", rTo = "", rMed = "";
+function renderMedReport() {
+  const tk = btk(); if (!rTo) { rTo = tk; rFrom = addDays(tk, -6); }
+  const all = [...S.meds].sort(medSort); if (!rMed || !all.some(m => m.id === rMed)) rMed = (all[0] || {}).id || "";
+  const name = (S.settings && S.settings.name) || "Brian", logs = logsBetween(rFrom, rTo);
+  const slotIx = sl => SLOTS.findIndex(x => x[0] === sl);
+  const head = `<div class="rhead"><h2>Medication reports</h2>
+      <label>From<input type="date" id="rFrom" value="${rFrom}" max="${rTo}"></label><label>To<input type="date" id="rTo" value="${rTo}" min="${rFrom}"></label>
+      <button class="noprint" id="rPrint">Print or share</button></div>
+    <div class="chips noprint" role="group" aria-label="Quick dates"><button data-rquick="7">Last 7 days</button><button data-rquick="30">Last 30 days</button><button data-rquick="90">Last 3 months</button></div>
+    <div class="chips noprint" role="group" aria-label="Which report">${[["taken", "Taken"], ["skipped", "Skipped"], ["one", "One medicine"]].map(([v, l]) => `<button data-rkind="${v}" aria-pressed="${rKind === v}">${l}</button>`).join("")}
+      ${rKind === "one" ? `<select id="rMed" aria-label="Which medicine">${all.map(m => `<option value="${esc(m.id)}" ${m.id === rMed ? "selected" : ""}>${esc(m.name)}${active(m) ? "" : " (stopped)"}</option>`).join("")}</select>` : ""}</div>`;
+  if (!logs) { $("mRep").innerHTML = head + `<p class="empty">Loading those dates…</p>`; return; }
+  const range = `${fullDay(rFrom)} – ${fullDay(rTo)}`, byDay = list => [...new Set(list.map(l => l.date))].sort().reverse();
+  const tickedAt = l => l.late ? `ticked later (${shortDay(localOf(l.at).day)})` : `taken ${fmt12(localOf(l.at).hm)}`;
+  let body = "";
+  if (rKind === "taken" || rKind === "skipped") {
+    const list = logs.filter(l => rKind === "skipped" ? l.skipped : !l.skipped).sort((a, b) => slotIx(a.slot) - slotIx(b.slot) || medSort(a, b));
+    const per = {}; list.forEach(l => { per[l.name] = (per[l.name] || 0) + 1; });
+    body = `<div class="chartbox"><p>${esc(name)}: ${plural(list.length, "dose")} ${rKind}</p><span class="small">${esc(range)}</span>
+      ${list.length ? `<table class="rtab"><thead><tr><th>Medicine</th><th>Times ${rKind}</th></tr></thead><tbody>${Object.entries(per).sort((a, b) => a[0].localeCompare(b[0], undefined, { sensitivity: "base" })).map(([n, c]) => `<tr><td>${esc(n)}</td><td>${c}</td></tr>`).join("")}</tbody></table>` : ""}</div>
+      ${list.length ? byDay(list).map(d => `<h3 class="iday">${esc(fullDay(d))}</h3>${list.filter(l => l.date === d).map(l => `<div class="rrow"><span class="when">${esc(slotName(l.slot))}</span><span class="v"><b>${esc(l.name)}</b>${l.dose ? ` · ${esc(l.dose)}` : ""}<small>${rKind === "skipped" ? `Skipped${l.note ? `: ${esc(l.note)}` : " (no reason given)"}` : esc(tickedAt(l).replace(/^./, c => c.toUpperCase()))}${l.by ? ` · ${esc(l.by)}` : ""}</small></span></div>`).join("")}`).join("") : `<p class="empty">Nothing ${rKind} between these dates.</p>`}`;
+  } else {
+    const m = S.meds.find(x => x.id === rMed);
+    if (!m) body = `<p class="empty">No medicines yet.</p>`;
+    else {
+      const mine = logs.filter(l => l.med === m.id), start = (m.created || "").slice(0, 10), last = rTo > tk ? tk : rTo, days = [];
+      for (let d = rTo; d >= rFrom; d = addDays(d, -1)) days.push(d);
+      const nowHm = hmOf(bw());
+      // a dose counts as "not ticked" only on days he was meant to take it: since it was added, while it's switched on, and after its time today
+      const due = (d, sl) => active(m) && d <= last && (!start || d >= start) && (m.slots || []).includes(sl) && (d < tk || slotTime(sl) <= nowHm);
+      const slots = SLOTS.filter(([sl]) => (m.slots || []).includes(sl) || mine.some(l => l.slot === sl));
+      let tN = 0, sN = 0, nN = 0;
+      const cells = days.map(d => [d, slots.map(([sl]) => { const l = mine.find(x => x.date === d && x.slot === sl);
+        if (l && l.skipped) { sN++; return `<td class="cs"><b>Skipped</b>${l.note ? `<small>${esc(l.note)}</small>` : ""}</td>`; }
+        if (l) { tN++; return `<td class="ct"><b>Taken</b><small>${esc(tickedAt(l).replace(/^taken /, ""))}</small></td>`; }
+        if (due(d, sl)) { nN++; return `<td class="cn">Not ticked</td>`; }
+        return `<td class="cx">–</td>`; })]);
+      body = `<div class="chartbox"><p>${esc(name)}: ${esc(m.name)}${medDetail(m) ? ` · ${esc(medDetail(m))}` : ""}</p><span class="small">${esc(range)}</span>
+        <div class="chead" style="margin-top:6px"><span class="pill ok">${tN} taken</span><span class="pill lo">${sN} skipped</span><span class="pill hi">${nN} not ticked</span></div></div>
+        ${slots.length ? `<table class="rtab one"><thead><tr><th>Day</th>${slots.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>${cells.map(([d, c]) => `<tr><td class="cd">${esc(shortDay(d))}</td>${c.join("")}</tr>`).join("")}</tbody></table>` : `<p class="empty">No times set for this medicine.</p>`}`;
+    }
+  }
+  $("mRep").innerHTML = head + body;
+}
+function tickMed(id, s, k = btk()) {
+  const tk = btk(), m = S.meds.find(x => x.id === id); if (!m || k > tk) return;
+  const lid = `${k}_${id}_${s}`, l = (logsBetween(k, k) || []).find(x => x.id === lid), step = +m.perDose || 1;
   if (l) {
-    D.removeDoc("medLogs", lid);
+    D.removeDoc("medLogs", lid); dropOld(lid);
     if (tracked(m) && !l.skipped) D.saveDoc("meds", { ...m, stock: +m.stock + step });
     toast(`${m.name} unticked`);
   } else {
-    D.saveDoc("medLogs", { id: lid, date: tk, med: id, slot: s, name: m.name, dose: medDetail(m), at: nowISO(), by: me() });
+    const e = { id: lid, date: k, med: id, slot: s, name: m.name, dose: medDetail(m), at: nowISO(), by: me(), ...(k < tk ? { late: true } : {}) };
+    D.saveDoc("medLogs", e); addOld(e);
     if (tracked(m)) D.saveDoc("meds", { ...m, stock: Math.max(0, +m.stock - step) });
-    toast(`${m.name} ticked`, () => tickMed(id, s));
+    toast(`${m.name} ticked`, () => tickMed(id, s, k));
   }
+  if (k < medWin()) renderMeds();
 }
 /* ---------- skipping a day: a repeating task, or a medicine at one of its times, with a note why ---------- */
 const SKIP_WHY = ["Fell asleep", "Too late, next dose soon", "Exam or test coming up", "Doctor said to skip", "Felt unwell", "Ran out"];
@@ -281,8 +369,8 @@ function reasonSheet(title, note, save) {
 }
 const slotName = sl => (SLOTS.find(x => x[0] === sl) || [, sl])[1];
 function medReasonSheet(lid) {
-  const l = S.medLogs.find(x => x.id === lid); if (!l) return;
-  reasonSheet(`${l.name}: ${slotName(l.slot).toLowerCase()}, ${shortDay(l.date)}`, l.note, note => D.saveDoc("medLogs", { ...l, note, edited: nowISO(), editedBy: me() }));
+  const l = findLog(lid); if (!l) return;
+  reasonSheet(`${l.name}: ${slotName(l.slot).toLowerCase()}, ${shortDay(l.date)}`, l.note, note => { const e = { ...l, note, edited: nowISO(), editedBy: me() }; D.saveDoc("medLogs", e); Object.values(oldLogs).forEach(a => { const i = a.findIndex(x => x.id === lid); if (i >= 0) a[i] = e; }); renderMeds(); });
 }
 function taskReasonSheet(id, k) {
   const t = S.todos.find(x => x.id === id); if (!t || !skipOf(t, k)) return;
@@ -295,13 +383,14 @@ function medSkipSheet(id, slot) {
     const d = addDays(mDay, i);
     for (const sl of mine) {
       if (i === 0 && order.indexOf(sl) < order.indexOf(slot)) continue;
-      const lid = `${d}_${id}_${sl}`; if (S.medLogs.some(l => l.id === lid)) continue;
+      const lid = `${d}_${id}_${sl}`; if (findLog(lid)) continue;
       const lab = SLOTS.find(x => x[0] === sl)[1].toLowerCase();
       choices.push({ d, sl, lid, label: `${d === btk() ? "Today" : d === addDays(btk(), 1) ? "Tomorrow" : DAYS[weekdayOf(d)]} ${lab} (${shortDay(d)})` });
     }
   }
   skipSheet({ title: `Skip ${m.name}`, choices, onSave: pick => {
-    pick.forEach(c => D.saveDoc("medLogs", { id: c.lid, date: c.d, med: id, slot: c.sl, name: m.name, dose: medDetail(m), skipped: true, note: c.note, at: nowISO(), by: me() }));
+    pick.forEach(c => { const e = { id: c.lid, date: c.d, med: id, slot: c.sl, name: m.name, dose: medDetail(m), skipped: true, note: c.note, at: nowISO(), by: me() }; D.saveDoc("medLogs", e); addOld(e); });
+    renderMeds();
     toast(pick.length === 1 ? `${m.name} skipped` : `${m.name} skipped ${pick.length} times`, () => pick.forEach(c => D.removeDoc("medLogs", c.lid)));
   } });
 }
@@ -381,15 +470,11 @@ function medListSheet() {
     try { await navigator.clipboard.writeText(text); $("mlMsg").textContent = "Copied. Paste it into a message or email."; } catch { $("mlMsg").textContent = "Couldn't share on this device. Use Print instead."; }
   });
 }
-function manageSheet() {
-  const all = [...S.meds].sort(medSort);
-  sheet.open(`<h3>Manage medicines</h3>
-   <p class="hint">Switch one off when he stops taking it. It leaves the list, and past ticks are kept.</p>
-   ${all.length ? all.map(m => `<div class="mrow ${active(m) ? "" : "off"}"><span class="nm"><b>${esc(m.name)}</b><br><span class="small" style="margin:0">${esc((m.slots || []).map(s => (SLOTS.find(x => x[0] === s) || [0, s])[1]).join(", "))}</span></span>
-     <button class="switch green" role="switch" aria-checked="${active(m)}" aria-label="${esc(m.name)} in use" data-mact="${esc(m.id)}"></button><button data-medit="${esc(m.id)}">Edit</button></div>`).join("") : `<p class="empty">No medicines yet.</p>`}
-   <label style="margin-top:18px">Times (Portland)</label>
+function timesSheet() {
+  sheet.open(`<h3>Dose times</h3>
+   <p class="hint">The times for Morning, Noon, Evening and Bed (Portland time). Reminders follow these.</p>
    <div class="times">${SLOTS.map(([s, l]) => `<div><label for="mt-${s}" style="margin:0;font-size:14px">${l}</label><input type="time" id="mt-${s}" value="${slotTime(s)}"></div>`).join("")}</div>
-   <div class="acts"><button data-act="cancel">Close</button><button class="pri" data-act="save">Save times</button></div>`, () => {
+   <div class="acts"><button data-act="cancel">Cancel</button><button class="pri" data-act="save">Save times</button></div>`, () => {
     const medTimes = Object.fromEntries(SLOTS.map(([s]) => [s, $("mt-" + s).value || slotTime(s)]));
     saveSettings({ medTimes }); toast("Times saved");
   });
@@ -624,6 +709,14 @@ $("iForm").addEventListener("submit", ev => {
   iFormKind = ""; renderInsulin();
   toast(iKind === "low" ? "Low saved" : "Insulin saved", () => D.removeDoc("health", e.id));
 });
+$("t-meds").addEventListener("change", ev => {
+  const id = ev.target.id, v = ev.target.value;
+  if (id === "mPick" && v) { mDay = v; renderMeds(); }
+  if (id === "rFrom" && v) { rFrom = v > rTo ? rTo : v; renderMeds(); }
+  if (id === "rTo" && v) { rTo = v < rFrom ? rFrom : v; renderMeds(); }
+  if (id === "rMed") { rMed = v; renderMeds(); }
+});
+$("mPick").addEventListener("click", ev => { try { ev.target.showPicker(); } catch {} });
 $("iLog").addEventListener("change", ev => {
   if (ev.target.id === "iFrom" && ev.target.value) iFrom = ev.target.value > iTo ? iTo : ev.target.value;
   if (ev.target.id === "iTo" && ev.target.value) iTo = ev.target.value < iFrom ? iFrom : ev.target.value;
@@ -992,12 +1085,18 @@ document.addEventListener("click", async ev => {
   if (b.id === "calToday") { calY = 0; return renderCalendar(); }
   if (d.tag) return setTag(d.tag, d.who);
   if (d.tvshow) { const on = !onTv(d.tvshow); saveTag(d.tvshow, { tv: on }); return toast(on ? "Showing on the TV" : "Hidden from the TV"); }
-  if (d.med) return tickMed(d.med, d.slot);
+  if (d.med) return tickMed(d.med, d.slot, mDay || btk());
   if (b.id === "medAdd") return medSheet(null);
-  if (b.id === "medManage") return manageSheet();
+  if (b.id === "medTimes") return timesSheet();
+  if (d.mview) { mView = d.mview; renderMeds(); window.scrollTo(0, 0); return; }
+  if (b.id === "mToday") { mDay = btk(); return renderMeds(); }
+  if (d.mstep) { mDay = addDays(mDay || btk(), +d.mstep); return renderMeds(); }
+  if (d.rkind) { rKind = d.rkind; return renderMeds(); }
+  if (d.rquick) { rTo = btk(); rFrom = addDays(rTo, 1 - +d.rquick); return renderMeds(); }
+  if (b.id === "rPrint") { document.body.classList.add("printing"); setTimeout(() => { window.print(); document.body.classList.remove("printing"); }, 50); return; }
   if (b.id === "medList") return medListSheet();
   if (d.medit) return medSheet(d.medit);
-  if (d.mact) { const m = S.meds.find(x => x.id === d.mact); if (m) { const on = !active(m); D.saveDoc("meds", { ...m, active: on }); b.setAttribute("aria-checked", on); b.closest(".mrow").classList.toggle("off", !on); toast(on ? `${m.name} is back on the list` : `${m.name} switched off. Past ticks are kept.`); } return; }
+  if (d.mact) { const m = S.meds.find(x => x.id === d.mact); if (m) { const on = !active(m); D.saveDoc("meds", { ...m, active: on }); b.setAttribute("aria-checked", on); renderMeds(); toast(on ? `${m.name} is back on the list` : `${m.name} switched off. Past ticks are kept.`); } return; }
   if (d.stock) return stockSheet(d.stock);
   if (d.metric) { hMetric = d.metric; return renderHealth(); }
   if (d.hrange) return rangeSheet(d.hrange);
@@ -1016,9 +1115,8 @@ document.addEventListener("click", async ev => {
   if (d.twho) { const t = S.todos.find(x => x.id === d.twho); if (t && whoOf(t) !== d.who) { D.saveTodo({ ...t, who: d.who }); toast(d.who === "BG" ? "Brian's task: it can show on the TV" : "Deborah's task: app only, not on the TV"); } return; }
   if (d.tskip) return taskSkipSheet(d.tskip);
   if (d.tunskip) return unskipTask(d.tunskip, d.tk);
-  if (d.mday) { mDay = d.mday; return renderMeds(); }
   if (d.mskip) return medSkipSheet(d.mskip, d.slot);
-  if (d.munskip) { const l = S.medLogs.find(x => x.id === d.munskip); D.removeDoc("medLogs", d.munskip); return toast("Skip undone", l ? () => D.saveDoc("medLogs", l) : null); }
+  if (d.munskip) { const l = findLog(d.munskip); D.removeDoc("medLogs", d.munskip); dropOld(d.munskip); renderMeds(); return toast("Skip undone", l ? () => D.saveDoc("medLogs", l) : null); }
   if (d.skipwhy) {
     const box = d.into ? $(d.into) : ($("skr" + skFocus) && !$("skr" + skFocus).disabled ? $("skr" + skFocus) : document.querySelector(".skr:not([disabled])"));
     if (box) { box.value = d.skipwhy; box.focus(); } return;
