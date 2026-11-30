@@ -342,7 +342,8 @@ const METRICS = {   // A–Z, as the buttons show them
   water: { label: "Water", unit: "cups", daily: true, fields: [["v1", "How much (cups)", "num", "2"]], fmt: e => `${e.v1} ${+e.v1 === 1 ? "cup" : "cups"}`, nums: e => [+e.v1] },
   weight: { label: "Weight", unit: "lb", fields: [["v1", "Weight (lb)", "num", "182"]], fmt: e => `${e.v1} lb`, nums: e => [+e.v1] }
 };
-let hMetric = "sugar", hFrom = "", hTo = "", hFormMetric = "";
+let hMetric = "activity",   // opens on the first button (A–Z)
+    hFrom = "", hTo = "", hFormMetric = "";
 function fieldHtml([k, label, kind, ph], e, pre) {
   const v = e ? (e[k] ?? "") : "";
   if (Array.isArray(kind)) return `<label for="${pre}${k}">${label}</label><select id="${pre}${k}">${kind.map(o => `<option ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
