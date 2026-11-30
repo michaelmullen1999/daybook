@@ -81,6 +81,7 @@ function renderAll() {
   if (tab === "calendar") renderCalendar();
   else if (tab === "meds") renderMeds();
   else if (tab === "health") renderHealth();
+  else if (tab === "insulin") renderInsulin();
   else if (tab === "todo") renderTodo();
   else if (tab === "shopping") renderShopping();
   else if (tab === "notes") renderNotes();
@@ -214,7 +215,7 @@ function renderMeds() {
     return `<div class="slot"><h3>${label}<span>${fmt12(slotTime(s))}</span></h3>${list.length ? list.map(m => {
       const l = logOf(m, s), d = medDetail(m);
       if (l && l.skipped) { skipped++;
-        return `<div class="mskip"><span><b>${esc(m.name)}</b><small>Skipped${l.note ? `: ${esc(l.note)}` : ""}${l.by ? ` · ${esc(l.by)}` : ""}</small></span><button data-munskip="${esc(l.id)}">Undo</button></div>`; }
+        return `<div class="mskip"><span><b>${esc(m.name)}</b><small>Skipped${l.note ? `: ${esc(l.note)}` : ""}${l.by ? ` · ${esc(l.by)}` : ""}</small></span><button data-mwhy="${esc(l.id)}">${l.note ? "Change why" : "Add why"}</button><button data-munskip="${esc(l.id)}">Undo</button></div>`; }
       total++; if (l) done++;
       return `<div class="mrow2"><button class="tick" role="checkbox" aria-checked="${!!l}" data-med="${esc(m.id)}" data-slot="${s}" ${isToday ? "" : 'disabled aria-disabled="true"'}>
         <span class="bx"><svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9l4 4 8-9" fill="none" stroke="#fff" stroke-width="3"/></svg></span>
@@ -225,6 +226,9 @@ function renderMeds() {
   $("medCount").textContent = (total ? (isToday ? `${done} of ${total} taken` : "") : "") + (skipped ? `${total && isToday ? " · " : ""}${skipped} skipped` : "");
   const low = meds.filter(isLow);
   $("medLow").innerHTML = low.length ? `<div class="banner"><b>Running low:</b> ${low.map(m => `${esc(m.name)}, ${+m.stock} left${daysLeft(m) > 0 ? ` (about ${plural(daysLeft(m), "day")})` : " (out)"}`).join("; ")}.</div>` : "";
+  // every skipped dose, planned ones first, then the last 14 days, each with its own reason
+  const skips = S.medLogs.filter(l => l.skipped && l.date >= addDays(tk, -14)).sort((a, b) => (b.date >= tk) - (a.date >= tk) || (a.date >= tk ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)) || SLOTS.findIndex(x => x[0] === a.slot) - SLOTS.findIndex(x => x[0] === b.slot) || medSort(a, b));
+  $("medSkips").innerHTML = skips.length ? skips.map(l => `<button class="skh" data-mwhy="${esc(l.id)}"><span class="skd">${l.date === tk ? "Today" : l.date === addDays(tk, 1) ? "Tomorrow" : l.date === addDays(tk, -1) ? "Yesterday" : esc(shortDay(l.date))} · ${esc(slotName(l.slot))}${l.date > tk ? ` <i>planned</i>` : ""}</span><b>${esc(l.name)}</b><span class="skw">${l.note ? esc(l.note) : "No reason given. Tap to add one."}</span></button>`).join("") : `<p class="empty">Nothing skipped in the last 2 weeks.</p>`;
   $("medSupply").innerHTML = meds.length ? meds.map(m => `<div class="supply"><b>${esc(m.name)}</b><span>${tracked(m) ? `<span class="${isLow(m) ? "low" : ""}">${+m.stock} left · ${plural(daysLeft(m), "day")}</span>` : `<span class="small" style="margin:0">Not tracked</span>`} <button class="link" data-stock="${esc(m.id)}">Update</button></span></div>`).join("") : `<p class="empty">Add a medicine to track how many are left.</p>`;
 }
 function tickMed(id, s) {
@@ -244,16 +248,45 @@ function tickMed(id, s) {
 const SKIP_WHY = ["Fell asleep", "Too late, next dose soon", "Exam or test coming up", "Doctor said to skip", "Felt unwell", "Ran out"];
 function skipSheet({ title, choices, onSave }) {
   sheet.open(`<h3>${esc(title)}</h3>
-   <p class="hint">Pick when to skip. It won't count as taken or done, and no reminder is sent.</p>
-   <div class="skipwhen">${choices.map((c, i) => `<label><input type="checkbox" data-skipc="${i}" ${i === 0 ? "checked" : ""}> ${esc(c.label)}</label>`).join("")}</div>
-   <label for="skN">Why? (optional)</label>
-   <div class="chips" style="margin:4px 0 8px">${SKIP_WHY.map(w => `<button type="button" data-skipwhy="${esc(w)}">${esc(w)}</button>`).join("")}</div>
-   <textarea id="skN" rows="2" placeholder="He fell asleep, so we skipped it"></textarea>
+   <p class="hint">Tick each time to skip, and say why for each one. It won't count as taken or done, and no reminder is sent.</p>
+   <div class="skipwhen">${choices.map((c, i) => `<div class="skc"><label><input type="checkbox" data-skipc="${i}" ${i === 0 ? "checked" : ""}> ${esc(c.label)}</label>
+     <input class="skr" id="skr${i}" data-skr="${i}" placeholder="Why? (optional)" aria-label="Why skip ${esc(c.label)}" ${i === 0 ? "" : "disabled"}></div>`).join("")}</div>
+   <p class="small" style="margin:8px 0 4px">Quick reasons. Tap one to put it in the box you're on:</p>
+   <div class="chips" style="margin:0 0 8px">${SKIP_WHY.map(w => `<button type="button" data-skipwhy="${esc(w)}">${esc(w)}</button>`).join("")}</div>
    <div class="acts"><button data-act="cancel">Cancel</button><button class="pri" data-act="save">Skip</button></div>`, () => {
-    const pick = [...document.querySelectorAll("[data-skipc]")].filter(x => x.checked).map(x => choices[+x.dataset.skipc]);
+    const pick = [...document.querySelectorAll("[data-skipc]")].filter(x => x.checked).map(x => ({ ...choices[+x.dataset.skipc], note: $("skr" + x.dataset.skipc).value.trim() }));
     if (!pick.length) { sheet.msg("Tick at least one time to skip."); return false; }
-    onSave(pick, $("skN").value.trim());
+    onSave(pick);
   });
+  skFocus = 0;
+}
+// which reason box a quick-reason chip fills: the one last tapped into
+let skFocus = 0;
+document.addEventListener("focusin", ev => { if (ev.target.dataset && ev.target.dataset.skr != null) skFocus = +ev.target.dataset.skr; });
+document.addEventListener("change", ev => {
+  const c = ev.target.dataset && ev.target.dataset.skipc; if (c == null) return;
+  const box = $("skr" + c); box.disabled = !ev.target.checked;
+  if (ev.target.checked) {   // start it with the reason from the ticked time above it; it can be changed
+    if (!box.value) { const above = [...document.querySelectorAll("[data-skipc]")].filter(x => x.checked && +x.dataset.skipc < +c).pop(); if (above) box.value = $("skr" + above.dataset.skipc).value; }
+    skFocus = +c; box.focus();
+  }
+});
+// change why something was skipped, after the fact
+function reasonSheet(title, note, save) {
+  sheet.open(`<h3>${esc(title)}</h3>
+   <label for="rsN">Why was it skipped?</label>
+   <div class="chips" style="margin:4px 0 8px">${SKIP_WHY.map(w => `<button type="button" data-skipwhy="${esc(w)}" data-into="rsN">${esc(w)}</button>`).join("")}</div>
+   <textarea id="rsN" rows="2">${esc(note || "")}</textarea>
+   <div class="acts"><button data-act="cancel">Cancel</button><button class="pri" data-act="save">Save</button></div>`, () => { save($("rsN").value.trim()); toast("Reason saved"); });
+}
+const slotName = sl => (SLOTS.find(x => x[0] === sl) || [, sl])[1];
+function medReasonSheet(lid) {
+  const l = S.medLogs.find(x => x.id === lid); if (!l) return;
+  reasonSheet(`${l.name}: ${slotName(l.slot).toLowerCase()}, ${shortDay(l.date)}`, l.note, note => D.saveDoc("medLogs", { ...l, note, edited: nowISO(), editedBy: me() }));
+}
+function taskReasonSheet(id, k) {
+  const t = S.todos.find(x => x.id === id); if (!t || !skipOf(t, k)) return;
+  reasonSheet(`${t.text}: ${shortDay(k)}`, skipOf(t, k).note, note => { const c = S.todos.find(x => x.id === id); D.saveTodo({ ...c, skipped: { ...c.skipped, [k]: { ...c.skipped[k], note } } }); });
 }
 function medSkipSheet(id, slot) {
   const m = S.meds.find(x => x.id === id); if (!m) return;
@@ -267,17 +300,17 @@ function medSkipSheet(id, slot) {
       choices.push({ d, sl, lid, label: `${d === btk() ? "Today" : d === addDays(btk(), 1) ? "Tomorrow" : DAYS[weekdayOf(d)]} ${lab} (${shortDay(d)})` });
     }
   }
-  skipSheet({ title: `Skip ${m.name}`, choices, onSave: (pick, note) => {
-    pick.forEach(c => D.saveDoc("medLogs", { id: c.lid, date: c.d, med: id, slot: c.sl, name: m.name, dose: medDetail(m), skipped: true, note, at: nowISO(), by: me() }));
+  skipSheet({ title: `Skip ${m.name}`, choices, onSave: pick => {
+    pick.forEach(c => D.saveDoc("medLogs", { id: c.lid, date: c.d, med: id, slot: c.sl, name: m.name, dose: medDetail(m), skipped: true, note: c.note, at: nowISO(), by: me() }));
     toast(pick.length === 1 ? `${m.name} skipped` : `${m.name} skipped ${pick.length} times`, () => pick.forEach(c => D.removeDoc("medLogs", c.lid)));
   } });
 }
 function taskSkipSheet(id) {
   const t = S.todos.find(x => x.id === id); if (!t) return;
   const days = occurrences(startOf(t), t.repeat, tDay, addDays(tDay, 62)).filter(d => !doneOn(t, d) && !skipOf(t, d)).slice(0, 7);
-  skipSheet({ title: `Skip: ${t.text}`, choices: days.map(d => ({ d, label: `${d === btk() ? "Today" : d === addDays(btk(), 1) ? "Tomorrow" : DAYS[weekdayOf(d)]} (${shortDay(d)})` })), onSave: (pick, note) => {
+  skipSheet({ title: `Skip: ${t.text}`, choices: days.map(d => ({ d, label: `${d === btk() ? "Today" : d === addDays(btk(), 1) ? "Tomorrow" : DAYS[weekdayOf(d)]} (${shortDay(d)})` })), onSave: pick => {
     const cur = S.todos.find(x => x.id === id) || t, sk = { ...(cur.skipped || {}) };
-    pick.forEach(c => { sk[c.d] = { note, by: me(), at: nowISO() }; });
+    pick.forEach(c => { sk[c.d] = { note: c.note, by: me(), at: nowISO() }; });
     const keep = Object.fromEntries(Object.entries(sk).filter(([d]) => d >= addDays(btk(), -60)));
     D.saveTodo({ ...cur, start: startOf(cur), skipped: keep });
     toast(pick.length === 1 ? "Skipped" : `Skipped ${pick.length} days`, () => { const c2 = S.todos.find(x => x.id === id); if (c2) { const s2 = { ...(c2.skipped || {}) }; pick.forEach(c => delete s2[c.d]); D.saveTodo({ ...c2, skipped: s2 }); } });
@@ -397,7 +430,7 @@ function rangeSheet(m) {
 const chartsHidden = () => !!(S.settings && S.settings.hideCharts);
 function renderHealthReport() {
   const def = METRICS[hMetric];
-  const rows = S.health.filter(e => e.metric === hMetric && e.local && e.local.slice(0, 10) >= hFrom && e.local.slice(0, 10) <= hTo).sort((a, b) => b.local.localeCompare(a.local));
+  const rows = S.health.filter(e => (e.metric === hMetric || hMetric === "sugar" && INS[e.metric]) && e.local && e.local.slice(0, 10) >= hFrom && e.local.slice(0, 10) <= hTo).sort((a, b) => b.local.localeCompare(a.local));
   let summary = rows.length ? `${rows.length} ${rows.length === 1 ? "entry" : "entries"}` : "No entries in these dates.", chart = "", shownFrom = hFrom;
   if (def.nums && rows.length) {
     let pts;
@@ -407,7 +440,7 @@ function renderHealthReport() {
       const vals = Object.values(by), avg = vals.reduce((a, b) => a + b, 0) / vals.length;
       summary = `Average ${Math.round(avg * 10) / 10} ${def.unit} a day · ${plural(vals.length, "day")} logged`;
     } else {
-      pts = rows.map(e => ({ t: wallMs(e.local), v: def.nums(e), label: `${shortDay(e.local.slice(0, 10))}, ${fmt12(e.local.slice(11))}: ${def.fmt(e)}` }));
+      pts = rows.map(e => ({ t: wallMs(e.local), v: mdef(e.metric).nums(e), label: `${shortDay(e.local.slice(0, 10))}, ${fmt12(e.local.slice(11))}: ${mdef(e.metric).fmt(e)}` }));
       const a = i => Math.round(pts.reduce((s, p) => s + p.v[i], 0) / pts.length);
       const lo = Math.min(...pts.map(p => p.v[0])), hi = Math.max(...pts.map(p => p.v[0]));
       const hi2 = pts.reduce((m, p) => p.v[0] > m.v[0] ? p : m, pts[0]), lo2 = pts.reduce((m, p) => p.v[0] < m.v[0] ? p : m, pts[0]);
@@ -432,7 +465,7 @@ function renderHealthReport() {
       <button class="noprint" id="hPrint">Print or share</button></div>
     <div class="chartbox${chartsHidden() ? " mini" : ""}"><div class="cbtop"><p>${esc(name)}: ${esc(summary)}</p>${chart ? `<button class="noprint cbtoggle" data-charts aria-expanded="${!chartsHidden()}">${chartsHidden() ? "Show chart" : "Hide chart"}${rangesFor(hMetric).length > 1 ? "s" : ""}</button>` : ""}</div>${chart}${RANGE_PARTS[hMetric] ? `<button class="noprint linkbtn" data-hrange="${hMetric}">Change high and low</button>` : ""}<span class="small">${esc(longDay(shownFrom))} – ${esc(longDay(hTo))}</span></div>
     <h3 style="margin:6px 0">Entries</h3>
-    ${rows.length ? rows.slice(0, 300).map(e => `<div class="hrow"><span class="when">${esc(shortDay(e.local.slice(0, 10)))}, ${esc(fmt12(e.local.slice(11)))}</span><span class="v">${esc(def.fmt(e))}${e.note ? `<br><span class="small" style="margin:0;font-weight:400">${esc(e.note)}</span>` : ""}</span><button class="noprint" data-hedit="${esc(e.id)}">Edit</button></div>`).join("") : `<p class="empty">Nothing logged between these dates.</p>`}`;
+    ${rows.length ? rows.slice(0, 300).map(e => `<div class="hrow"><span class="when">${esc(shortDay(e.local.slice(0, 10)))}, ${esc(fmt12(e.local.slice(11)))}</span><span class="v">${esc(mdef(e.metric).fmt(e))}${e.note ? `<br><span class="small" style="margin:0;font-weight:400">${esc(e.note)}</span>` : ""}</span><button class="noprint" data-hedit="${esc(e.id)}">Edit</button></div>`).join("") : `<p class="empty">Nothing logged between these dates.</p>`}`;
 }
 // The report chart: zooms to where the readings are; bars for daily totals (water, activity); each point's reading on tap.
 // With a zone (o.zone = {lo, hi}): the chart is split into High / In range / Low areas, and each point or bar takes the
@@ -475,8 +508,99 @@ function chartSvg(pts, fromMs, toMs, o = {}) {
   return `${key}<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc((o.names || []).join(" and "))} chart">${g}</svg>`;
 }
 const atOf = (d, t) => { const [y, m, dd] = d.split("-").map(Number), [h, mi] = t.split(":").map(Number); return zonedToDate(TZ, y, m, dd, h, mi); };
+/* ---------- Insulin: he takes it when the monitor reads high, so each dose is logged with its reading.
+   Lows are logged with what he did about them. Both are kept in "health" (family only) and show on the Blood sugar chart. ---------- */
+const LOW_DID = ["Juice", "Glucose tablets", "Snack", "Meal", "Sweets", "Rested"];
+const INS = {
+  insulin: { label: "Insulin", fields: [["v1", "Blood sugar reading (mg/dL)", "num", "245"], ["v2", "Insulin given (units)", "num", "6"]],
+    fmt: e => `Reading ${e.v1} · ${e.v2} ${+e.v2 === 1 ? "unit" : "units"} of insulin`, nums: e => [+e.v1] },
+  low: { label: "Low", fields: [["v1", "Low reading (mg/dL)", "num", "62"], ["t1", "What he did", "did", "Juice"], ["v3", "Reading afterwards (optional)", "numopt", "98"]],
+    fmt: e => `Low ${e.v1} · ${e.t1}${e.v3 !== "" && e.v3 != null ? ` · then ${e.v3}` : ""}`, nums: e => [+e.v1] }
+};
+const mdef = m => METRICS[m] || INS[m];
+let iKind = "insulin", iFormKind = "", iFrom = "", iTo = "";
+function insFields(kind, e, pre) {
+  return INS[kind].fields.map(f => f[2] !== "did" ? fieldHtml(f, e, pre) : `<label for="${pre}t1">What he did</label>
+    <div class="chips" style="margin:4px 0 6px">${LOW_DID.map(w => `<button type="button" data-lowdid="${esc(w)}" data-into="${pre}t1">${esc(w)}</button>`).join("")}</div>
+    <input id="${pre}t1" value="${esc(e ? e.t1 || "" : "")}" placeholder="Had a glass of juice">`).join("");
+}
+function readIns(kind, pre) {
+  const out = {};
+  for (const [k, label, kind2] of INS[kind].fields) {
+    const v = val(pre + k), short = label.replace(/ \(.*/, "").toLowerCase();
+    if (kind2 === "num" && (v === "" || isNaN(+v))) return { err: `Type a number for the ${short}.` };
+    if (kind2 === "numopt" && v !== "" && isNaN(+v)) return { err: "The reading afterwards should be a number, or blank." };
+    if (kind2 === "did" && !v) return { err: "Say what he did about the low." };
+    out[k] = kind2.startsWith("num") && v !== "" ? +v : v;
+  }
+  return { out };
+}
+function renderInsulin() {
+  const tk = btk();
+  if (!iTo) { iTo = tk; iFrom = addDays(tk, -13); }
+  if (iFormKind !== iKind || !$("iDate")) {
+    iFormKind = iKind; const w = bw();
+    $("iForm").innerHTML = `<div class="chips" role="group" aria-label="What to log">
+        <button type="button" data-ikind="insulin" aria-pressed="${iKind === "insulin"}">Insulin given</button><button type="button" data-ikind="low" aria-pressed="${iKind === "low"}">Low reading</button></div>
+      <h2>${iKind === "insulin" ? "Log insulin" : "Log a low"}</h2>
+      <div class="two"><div><label for="iDate">Date</label><input type="date" id="iDate" value="${dayKey(w)}" max="${tk}"></div><div><label for="iTime">Time</label><input type="time" id="iTime" value="${hmOf(w)}"></div></div>
+      <p class="small">Filled in with now. Change them if it was earlier.</p>
+      ${insFields(iKind, null, "if-")}
+      <label for="if-note">Note (optional)</label><input id="if-note">
+      <div class="row-btns"><button class="pri" style="flex:1">Save</button></div>`;
+  }
+  const rows = S.health.filter(e => INS[e.metric] && e.local && e.local.slice(0, 10) >= iFrom && e.local.slice(0, 10) <= iTo).sort((a, b) => b.local.localeCompare(a.local));
+  const ins = rows.filter(e => e.metric === "insulin"), lows = rows.filter(e => e.metric === "low"), units = ins.reduce((a, e) => a + (+e.v2 || 0), 0);
+  const days = [...new Set(rows.map(e => e.local.slice(0, 10)))];
+  const today = S.health.filter(e => INS[e.metric] && e.local && e.local.startsWith(tk)), tIns = today.filter(e => e.metric === "insulin");
+  const name = (S.settings && S.settings.name) || "Brian", r1 = n => Math.round(n * 10) / 10;
+  $("iLog").innerHTML = `<div class="rhead"><h2>Insulin and lows</h2>
+      <label>From<input type="date" id="iFrom" value="${iFrom}" max="${iTo}"></label><label>To<input type="date" id="iTo" value="${iTo}" min="${iFrom}"></label>
+      <button class="noprint" id="iPrint">Print or share</button></div>
+    <div class="chartbox"><p>${esc(name)} today: ${tIns.length ? `insulin ${plural(tIns.length, "time")}, ${r1(tIns.reduce((a, e) => a + (+e.v2 || 0), 0))} units` : "no insulin logged"}${today.length - tIns.length ? ` · ${plural(today.length - tIns.length, "low")}` : ""}</p>
+      <p class="small" style="margin:6px 0 4px">${esc(shortDay(iFrom))} – ${esc(shortDay(iTo))} in all:</p>
+      <div class="chead"><span class="pill ins">${plural(ins.length, "insulin dose")}</span><span class="pill ins">${r1(units)} units</span><span class="pill lo">${plural(lows.length, "low")}</span></div></div>
+    ${days.length ? days.map(d => {
+      const list = rows.filter(e => e.local.startsWith(d)), di = list.filter(e => e.metric === "insulin"), dl = list.length - di.length;
+      return `<h3 class="iday">${d === tk ? "Today" : d === addDays(tk, -1) ? "Yesterday" : esc(longDay(d))}<span>${di.length ? `${r1(di.reduce((a, e) => a + (+e.v2 || 0), 0))} units over ${plural(di.length, "dose")}` : ""}${di.length && dl ? " · " : ""}${dl ? plural(dl, "low") : ""}</span></h3>
+        ${list.map(e => `<div class="irow"><span class="when">${esc(fmt12(e.local.slice(11)))}</span><span class="tag ${e.metric === "low" ? "lo" : "ins"}">${e.metric === "low" ? "Low" : "Insulin"}</span>
+          <span class="v">${e.metric === "low" ? `Reading ${esc(e.v1)} · ${esc(e.t1)}${e.v3 !== "" && e.v3 != null ? ` · afterwards ${esc(e.v3)}` : ""}` : `Reading ${esc(e.v1)} · <b>${esc(e.v2)} ${+e.v2 === 1 ? "unit" : "units"}</b>`}${e.note ? `<small>${esc(e.note)}</small>` : ""}</span>
+          <button class="noprint" data-iedit="${esc(e.id)}">Edit</button></div>`).join("")}`;
+    }).join("") : `<p class="empty">Nothing logged between these dates.</p>`}`;
+}
+function insulinSheet(id) {
+  const e = S.health.find(x => x.id === id); if (!e || !INS[e.metric]) return;
+  sheet.open(`<h3>Edit ${e.metric === "low" ? "low" : "insulin"}</h3>
+   <div class="two"><div><label for="ieD">Date</label><input type="date" id="ieD" value="${e.local.slice(0, 10)}" max="${btk()}"></div><div><label for="ieT">Time</label><input type="time" id="ieT" value="${e.local.slice(11)}"></div></div>
+   ${insFields(e.metric, e, "ie-")}
+   <label for="ie-note">Note (optional)</label><input id="ie-note" value="${esc(e.note || "")}">
+   <div class="acts"><button data-act="delete">Delete</button><button data-act="cancel">Cancel</button><button class="pri" data-act="save">Save</button></div>`, mode => {
+    if (mode === "delete") { D.removeDoc("health", id); return toast("Entry deleted", () => D.saveDoc("health", e)); }
+    const r = readIns(e.metric, "ie-"); if (r.err) { sheet.msg(r.err); return false; }
+    const d = $("ieD").value, t = $("ieT").value; if (!d || !t) { sheet.msg("Add the date and time."); return false; }
+    if (d > btk()) { sheet.msg("The date can't be in the future."); return false; }
+    D.saveDoc("health", { ...e, ...r.out, note: val("ie-note"), local: `${d} ${t}`, at: atOf(d, t).toISOString(), edited: nowISO(), editedBy: me() });
+    toast("Entry updated");
+  });
+}
+$("iForm").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const r = readIns(iKind, "if-"); if (r.err) return toast(r.err);
+  const d = $("iDate").value, t = $("iTime").value; if (!d || !t) return toast("Add the date and time.");
+  if (d > btk()) return toast("The date can't be in the future.");
+  const e = { id: D.newId(), metric: iKind, ...r.out, note: val("if-note"), local: `${d} ${t}`, at: atOf(d, t).toISOString(), by: me() };
+  D.saveDoc("health", e);
+  if (d < iFrom) iFrom = d;
+  iFormKind = ""; renderInsulin();
+  toast(iKind === "low" ? "Low saved" : "Insulin saved", () => D.removeDoc("health", e.id));
+});
+$("iLog").addEventListener("change", ev => {
+  if (ev.target.id === "iFrom" && ev.target.value) iFrom = ev.target.value > iTo ? iTo : ev.target.value;
+  if (ev.target.id === "iTo" && ev.target.value) iTo = ev.target.value < iFrom ? iFrom : ev.target.value;
+  renderInsulin();
+});
 function healthSheet(id) {
-  const e = S.health.find(x => x.id === id); if (!e) return; const def = METRICS[e.metric];
+  const e = S.health.find(x => x.id === id); if (!e) return; if (INS[e.metric]) return insulinSheet(id); const def = METRICS[e.metric];
   sheet.open(`<h3>Edit ${def.label.toLowerCase()}</h3>
    <div class="two"><div><label for="heD">Date</label><input type="date" id="heD" value="${e.local.slice(0, 10)}" max="${btk()}"></div><div><label for="heT">Time</label><input type="time" id="heT" value="${e.local.slice(11)}"></div></div>
    ${def.fields.map(f => fieldHtml(f, e, "he-")).join("")}
@@ -548,7 +672,7 @@ function renderTodo() {
       ${t.repeat ? `<button class="ed" data-tskip="${esc(t.id)}">Skip</button>` : ""}<button class="ed" data-tedit="${esc(t.id)}">Edit</button></span></li>`;
   }).join("") : `<li class="empty">Nothing on the list for ${tDay === tk ? "today" : longDay(tDay)}.</li>`;
   const sk = S.todos.filter(t => t.repeat && skipOf(t, tDay));
-  $("tSkipped").innerHTML = sk.length ? `<h3 class="skiph">Skipped ${tDay === tk ? "today" : "on " + esc(longDay(tDay))}</h3>${sk.map(t => { const x = skipOf(t, tDay); return `<div class="mskip"><span><b>${esc(t.text)}</b><small>Skipped${x.note ? `: ${esc(x.note)}` : ""}${x.by ? ` · ${esc(x.by)}` : ""}</small></span><button data-tunskip="${esc(t.id)}" data-tk="${tDay}">Undo</button></div>`; }).join("")}` : "";
+  $("tSkipped").innerHTML = sk.length ? `<h3 class="skiph">Skipped ${tDay === tk ? "today" : "on " + esc(longDay(tDay))}</h3>${sk.map(t => { const x = skipOf(t, tDay); return `<div class="mskip"><span><b>${esc(t.text)}</b><small>Skipped${x.note ? `: ${esc(x.note)}` : ""}${x.by ? ` · ${esc(x.by)}` : ""}</small></span><button data-twhy="${esc(t.id)}" data-tk="${tDay}">${x.note ? "Change why" : "Add why"}</button><button data-tunskip="${esc(t.id)}" data-tk="${tDay}">Undo</button></div>`; }).join("")}` : "";
   const top = tvTop(tk), dn = doneToday(), dnTv = dn.filter(t => whoOf(t) === "BG");
   $("tvBox").innerHTML = `<p class="h">To Do:</p><p class="cbx">☐ ${top ? esc(top.text) : "Nothing left today"}</p>${dnTv.length ? `<p class="h2">Completed:</p>${dnTv.slice(0, 6).map(t => `<p class="dn">✓ ${esc(t.text)}</p>`).join("")}` : ""}`;
   $("tDone").innerHTML = dn.length ? dn.map(t => `<div class="drow"><span>${esc(t.text)}</span><button data-tundo="${esc(t.id)}">Undo</button></div>`).join("") : `<p class="empty">Nothing ticked off yet today.</p>`;
@@ -846,6 +970,10 @@ document.addEventListener("click", async ev => {
   if (d.stock) return stockSheet(d.stock);
   if (d.metric) { hMetric = d.metric; return renderHealth(); }
   if (d.hrange) return rangeSheet(d.hrange);
+  if (d.ikind) { iKind = d.ikind; return renderInsulin(); }
+  if (d.iedit) return insulinSheet(d.iedit);
+  if (d.lowdid) { const box = $(d.into); if (box) { box.value = box.value && !box.value.split(", ").includes(d.lowdid) ? `${box.value}, ${d.lowdid}` : d.lowdid; box.focus(); } return; }
+  if (b.id === "iPrint") { document.body.classList.add("printing"); setTimeout(() => { window.print(); document.body.classList.remove("printing"); }, 50); return; }
   if (b.matches("[data-charts]")) { const h = !chartsHidden(); S.settings = { ...(S.settings || {}), hideCharts: h }; renderHealthReport(); saveSettings({ hideCharts: h }); return; }
   if (b.id === "hPrint") { document.body.classList.add("printing"); setTimeout(() => { window.print(); document.body.classList.remove("printing"); }, 50); return; }
   if (d.hedit) return healthSheet(d.hedit);
@@ -860,7 +988,12 @@ document.addEventListener("click", async ev => {
   if (d.mday) { mDay = d.mday; return renderMeds(); }
   if (d.mskip) return medSkipSheet(d.mskip, d.slot);
   if (d.munskip) { const l = S.medLogs.find(x => x.id === d.munskip); D.removeDoc("medLogs", d.munskip); return toast("Skip undone", l ? () => D.saveDoc("medLogs", l) : null); }
-  if (d.skipwhy) { const ta = $("skN"); if (ta) ta.value = d.skipwhy; return; }
+  if (d.skipwhy) {
+    const box = d.into ? $(d.into) : ($("skr" + skFocus) && !$("skr" + skFocus).disabled ? $("skr" + skFocus) : document.querySelector(".skr:not([disabled])"));
+    if (box) { box.value = d.skipwhy; box.focus(); } return;
+  }
+  if (d.mwhy) return medReasonSheet(d.mwhy);
+  if (d.twhy) return taskReasonSheet(d.twhy, d.tk);
   if (d.photo) return photoSheet(d.photo);
   if (d.nedit) return noteSheet(d.nedit);
   if (d.npin) { const n = S.notes.find(x => x.id === d.npin); if (n) saveNote({ ...n, pinned: !n.pinned }); return; }
