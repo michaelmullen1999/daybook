@@ -91,6 +91,10 @@ aside h2{margin-top:18px}aside h2:first-child,aside>div:first-child+h2{margin-to
 
 .tvsw{display:flex;align-items:center;gap:8px;margin-top:4px}.tvsw small{font-size:12px;font-weight:700;color:var(--soft)}
 .tvbox .tsi{margin:0 0 8px;font-size:16px}.tvbox .tsi.past{text-decoration:line-through}
+.whosw{flex:none;display:inline-flex;border:2px solid var(--line);border-radius:10px;overflow:hidden}
+.whosw button{min-height:44px;min-width:44px;padding:0 8px;border:0;border-radius:0;font-size:14px;background:var(--bg)}
+.whosw .BG{color:var(--BG)}.whosw .DW{color:var(--DW)}
+.whosw .BG[aria-pressed=true]{background:var(--BG);color:#fff}.whosw .DW[aria-pressed=true]{background:var(--DW);color:#fff}
 /* skipping */
 .mrow2{display:flex;gap:8px;align-items:stretch}.mrow2 .tick{flex:1 1 auto}
 .mrow2 .tick[disabled]{cursor:default}.mrow2 .tick[disabled] .bx{opacity:.45}
@@ -137,14 +141,15 @@ svg.chart{width:100%;height:190px;display:block}
 
 /* to-do */
 .tlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.ti{display:flex;align-items:center;gap:10px;min-height:62px;padding:6px 8px;border-radius:14px;border:2px solid var(--line);background:var(--bg)}
+.ti{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-height:62px;padding:6px 8px;border-radius:14px;border:2px solid var(--line);background:var(--bg)}
 .ti.top{border-color:var(--blue);background:var(--blueBg)}
 .ti.dragging{opacity:.85;box-shadow:0 6px 18px rgba(0,0,0,.18);position:relative;z-index:5}
 .ti .hd{flex:none;width:40px;height:48px;display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;color:var(--none);border-radius:10px}
 .ti .num{flex:none;width:34px;height:34px;border-radius:50%;background:var(--card);font-weight:700;display:flex;align-items:center;justify-content:center}
 .ti.top .num{background:var(--blue);color:var(--bg)}
 .ti .cb{flex:none;width:44px;height:44px;min-height:0;padding:0;border-radius:10px;border:3px solid var(--none);background:var(--bg)}
-.ti .tx{flex:1 1 auto;min-width:0}.ti .tx b{display:block;overflow-wrap:anywhere}.ti .tx small{font-size:14px;color:var(--soft)}
+.ti .tx{flex:1 1 200px;min-width:0}
+.ti .tact{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto}.ti .tx b{display:block;overflow-wrap:anywhere}.ti .tx small{font-size:14px;color:var(--soft)}
 .ti .mv{flex:none;width:44px;height:44px;min-height:0;padding:0;display:flex;align-items:center;justify-content:center}
 .ti .ed{flex:none;min-height:44px;padding:0 12px}
 .tvbox{border:4px solid #000;background:#fff;color:#000;padding:12px 14px;font-family:"Open Sans",Verdana,sans-serif}

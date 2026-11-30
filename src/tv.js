@@ -113,7 +113,7 @@ function todaysEvents(tk) {
 const startOf = (t, tk) => t.start || t.due || tk;
 const doneOn = (t, k) => Array.isArray(t.doneDays) ? t.doneDays.includes(k) : (!!t.lastDone && dayKey(wall(TZ, new Date(t.lastDone))) === k);   // older tasks: lastDone
 function topTask(tk) {
-  return S.todos.filter(t => t.repeat ? (!t.done && occurrences(startOf(t, tk), t.repeat, tk, tk).length && !doneOn(t, tk) && !(t.skipped && t.skipped[tk])) : (!t.done && ((t.due || tk) === tk || (t.due && t.due < tk))))
+  return S.todos.filter(t => t.who !== "DW").filter(t => t.repeat ? (!t.done && occurrences(startOf(t, tk), t.repeat, tk, tk).length && !doneOn(t, tk) && !(t.skipped && t.skipped[tk])) : (!t.done && ((t.due || tk) === tk || (t.due && t.due < tk))))
     .sort((a, b) => ((a.prio ?? 1e9) - (b.prio ?? 1e9)) || (a.due || "").localeCompare(b.due || "") || (a.created || "").localeCompare(b.created || ""))[0];
 }
 function render() {
@@ -144,7 +144,7 @@ function render() {
     // to-do: just the top one; completed: ticked today
     const doneToday = t => t.repeat ? doneOn(t, tk) : (t.done && t.doneAt && dayKey(wall(TZ, new Date(t.doneAt))) === tk);
     const top = topTask(tk), open = top ? [top] : [];
-    const done = S.todos.filter(doneToday).sort((a, b) => (a.doneAt || a.lastDone || "").localeCompare(b.doneAt || b.lastDone || ""));
+    const done = S.todos.filter(t => t.who !== "DW").filter(doneToday).sort((a, b) => (a.doneAt || a.lastDone || "").localeCompare(b.doneAt || b.lastDone || ""));
     body = `<div class="boxes">
       <div class="box"><h2>Schedule:</h2><div class="list" data-fit>${appts.join("") || `<p class="none">Nothing on the schedule today.</p>`}</div></div>
       <div class="box"><h2>To Do:</h2><div class="list" data-fit>${open.map(t => `<p class="td"><span class="cb"></span>${esc(t.text)}</p>`).join("") || `<p class="none">Nothing to do today.</p>`}</div>

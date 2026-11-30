@@ -198,7 +198,7 @@ const tracked = m => m.stock !== "" && m.stock != null && !isNaN(+m.stock);
 const perDay = m => (+m.perDose || 1) * Math.max(1, (m.slots || []).length);
 const daysLeft = m => tracked(m) ? Math.floor(+m.stock / perDay(m)) : null;
 const isLow = m => active(m) && tracked(m) && daysLeft(m) <= (m.warnDays === "" || m.warnDays == null ? 7 : +m.warnDays);
-const medSort = (a, b) => (a.name || "").localeCompare(b.name || "");
+const medSort = (a, b) => (a.name || "").trim().localeCompare((b.name || "").trim(), undefined, { sensitivity: "base", numeric: true });   // A–Z everywhere
 let mDay = "";
 function renderMeds() {
   const tk = btk(); if (!mDay || mDay < tk) mDay = tk;
@@ -319,7 +319,7 @@ function stockSheet(id) {
   });
 }
 function manageSheet() {
-  const all = [...S.meds].sort((a, b) => (active(b) - active(a)) || medSort(a, b));
+  const all = [...S.meds].sort(medSort);
   sheet.open(`<h3>Manage medicines</h3>
    <p class="hint">Switch one off when he stops taking it. It leaves the list, and past ticks are kept.</p>
    ${all.length ? all.map(m => `<div class="mrow ${active(m) ? "" : "off"}"><span class="nm"><b>${esc(m.name)}</b><br><span class="small" style="margin:0">${esc((m.slots || []).map(s => (SLOTS.find(x => x[0] === s) || [0, s])[1]).join(", "))}</span></span>
@@ -469,30 +469,34 @@ function dayTasks(k) {
 const doneOnDay = k => S.todos.filter(t => t.repeat ? doneOn(t, k) : (t.done && t.doneAt && localOf(t.doneAt).day === k));
 const doneToday = () => doneOnDay(btk()).sort((a, b) => (b.doneAt || b.lastDone || "").localeCompare(a.doneAt || a.lastDone || ""));
 const REP = { daily: "Every day", weekly: "Every week", "2weeks": "Every 2 weeks", monthly: "Every month" };
+const whoOf = t => t.who === "DW" ? "DW" : "BG";   // BG: Brian's, can go on the TV. DW: Deborah's, app only.
+const tvTop = k => dayTasks(k).find(t => whoOf(t) === "BG");
 const repLabel = t => !t.repeat ? "" : t.repeat === "weekly" ? `Every ${DAYS[weekdayOf(startOf(t))]}` : t.repeat === "2weeks" ? `Every other ${DAYS[weekdayOf(startOf(t))]}` : t.repeat === "monthly" ? `Every month on the ${+startOf(t).slice(8)}` : REP[t.repeat] || "";
 function renderTodo() {
   const tk = btk(); if (!tDay || tDay < tk) tDay = tk;
   const days = Array.from({ length: 7 }, (_, i) => addDays(tk, i));
   $("tDays").innerHTML = days.map((k, i) => `<button data-tday="${k}" aria-pressed="${k === tDay}">${i === 0 ? "Today" : i === 1 ? "Tomorrow" : `${DAY3[weekdayOf(k)]} ${+k.slice(8)}`}</button>`).join("")
     + `<input type="date" id="tPick" min="${tk}" value="${days.includes(tDay) ? "" : tDay}" style="width:auto;border-radius:999px;min-height:48px" aria-label="Pick another day">`;
-  $("tHint").textContent = tDay === tk ? "Drag the dots, or use the arrows, to change the order. Number 1 is the one on the TV." : `Set the order for ${longDay(tDay)}. On that day, number 1 shows on the TV.`;
+  $("tHint").textContent = tDay === tk ? "Drag the dots, or use the arrows, to change the order. The top BG task shows on the TV; DW tasks stay in the app." : `Set the order for ${longDay(tDay)}. On that day, the top BG task shows on the TV.`;
   const list = dayTasks(tDay);
+  const tvT = tvTop(tk);
   $("tList").innerHTML = list.length ? list.map((t, i) => {
-    const top = i === 0 && tDay === tk;
+    const top = tDay === tk && tvT && t.id === tvT.id, w = whoOf(t);
     const meta = [top ? "On the TV" : "", !t.repeat && t.due && t.due < tk ? `From ${shortDay(t.due)}` : "", repLabel(t), t.by ? `Added by ${t.by}` : ""].filter(Boolean).join(" · ");
     return `<li class="ti ${top ? "top" : ""}" data-id="${esc(t.id)}">
       <span class="hd" aria-hidden="true" title="Drag to change the order"><svg width="20" height="22" viewBox="0 0 20 22"><g fill="currentColor"><circle cx="6" cy="5" r="2"/><circle cx="14" cy="5" r="2"/><circle cx="6" cy="11" r="2"/><circle cx="14" cy="11" r="2"/><circle cx="6" cy="17" r="2"/><circle cx="14" cy="17" r="2"/></g></svg></span>
       <span class="num">${i + 1}</span>
       <button class="cb" data-tdone="${esc(t.id)}" aria-label="Done: ${esc(t.text)}"></button>
       <span class="tx"><b>${esc(t.text)}</b>${meta ? `<small>${esc(meta)}</small>` : ""}</span>
+      <span class="tact"><span class="whosw" role="group" aria-label="Whose task"><button class="BG" aria-pressed="${w === "BG"}" data-twho="${esc(t.id)}" data-who="BG" aria-label="Brian's: can show on the TV">BG</button><button class="DW" aria-pressed="${w === "DW"}" data-twho="${esc(t.id)}" data-who="DW" aria-label="Deborah's: app only">DW</button></span>
       <button class="mv" data-tmove="-1" data-id="${esc(t.id)}" aria-label="Move up" ${i === 0 ? "disabled" : ""}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 9l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       <button class="mv" data-tmove="1" data-id="${esc(t.id)}" aria-label="Move down" ${i === list.length - 1 ? "disabled" : ""}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-      ${t.repeat ? `<button class="ed" data-tskip="${esc(t.id)}">Skip</button>` : ""}<button class="ed" data-tedit="${esc(t.id)}">Edit</button></li>`;
+      ${t.repeat ? `<button class="ed" data-tskip="${esc(t.id)}">Skip</button>` : ""}<button class="ed" data-tedit="${esc(t.id)}">Edit</button></span></li>`;
   }).join("") : `<li class="empty">Nothing on the list for ${tDay === tk ? "today" : longDay(tDay)}.</li>`;
   const sk = S.todos.filter(t => t.repeat && skipOf(t, tDay));
   $("tSkipped").innerHTML = sk.length ? `<h3 class="skiph">Skipped ${tDay === tk ? "today" : "on " + esc(longDay(tDay))}</h3>${sk.map(t => { const x = skipOf(t, tDay); return `<div class="mskip"><span><b>${esc(t.text)}</b><small>Skipped${x.note ? `: ${esc(x.note)}` : ""}${x.by ? ` · ${esc(x.by)}` : ""}</small></span><button data-tunskip="${esc(t.id)}" data-tk="${tDay}">Undo</button></div>`; }).join("")}` : "";
-  const top = dayTasks(tk)[0], dn = doneToday();
-  $("tvBox").innerHTML = `<p class="h">To Do:</p><p class="cbx">☐ ${top ? esc(top.text) : "Nothing left today"}</p>${dn.length ? `<p class="h2">Completed:</p>${dn.slice(0, 6).map(t => `<p class="dn">✓ ${esc(t.text)}</p>`).join("")}` : ""}`;
+  const top = tvTop(tk), dn = doneToday(), dnTv = dn.filter(t => whoOf(t) === "BG");
+  $("tvBox").innerHTML = `<p class="h">To Do:</p><p class="cbx">☐ ${top ? esc(top.text) : "Nothing left today"}</p>${dnTv.length ? `<p class="h2">Completed:</p>${dnTv.slice(0, 6).map(t => `<p class="dn">✓ ${esc(t.text)}</p>`).join("")}` : ""}`;
   $("tDone").innerHTML = dn.length ? dn.map(t => `<div class="drow"><span>${esc(t.text)}</span><button data-tundo="${esc(t.id)}">Undo</button></div>`).join("") : `<p class="empty">Nothing ticked off yet today.</p>`;
 }
 function setOrder(ids) {
@@ -542,7 +546,7 @@ $("tForm").addEventListener("submit", ev => {
   const ids = dayTasks(tDay).map(t => t.id);
   setOrder(ids); // number the existing ones, so the new task goes to the bottom
   const rep = $("tRep").value;
-  D.saveTodo({ id: D.newId(), text, due: tDay || btk(), start: rep ? (tDay || btk()) : null, repeat: rep, doneDays: [], done: false, by: me(), created: nowISO(), prio: ids.length + 1 });
+  D.saveTodo({ id: D.newId(), text, due: tDay || btk(), start: rep ? (tDay || btk()) : null, repeat: rep, doneDays: [], done: false, who: $("tWho").value === "DW" ? "DW" : "BG", by: me(), created: nowISO(), prio: ids.length + 1 });
   $("tText").value = ""; $("tRep").value = ""; toast("Task added");
 });
 // drag to reorder (finger or mouse), using the dotted handle
@@ -794,6 +798,7 @@ document.addEventListener("click", async ev => {
   if (d.tundo) return undoTask(d.tundo, d.tk || null);
   if (d.tmove) return moveTask(d.id, +d.tmove);
   if (d.tedit) return todoSheet(d.tedit);
+  if (d.twho) { const t = S.todos.find(x => x.id === d.twho); if (t && whoOf(t) !== d.who) { D.saveTodo({ ...t, who: d.who }); toast(d.who === "BG" ? "Brian's task: it can show on the TV" : "Deborah's task: app only, not on the TV"); } return; }
   if (d.tskip) return taskSkipSheet(d.tskip);
   if (d.tunskip) return unskipTask(d.tunskip, d.tk);
   if (d.mday) { mDay = d.mday; return renderMeds(); }
