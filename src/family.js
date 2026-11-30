@@ -395,7 +395,7 @@ function rangeSheet(m) {
 function renderHealthReport() {
   const def = METRICS[hMetric];
   const rows = S.health.filter(e => e.metric === hMetric && e.local && e.local.slice(0, 10) >= hFrom && e.local.slice(0, 10) <= hTo).sort((a, b) => b.local.localeCompare(a.local));
-  let summary = rows.length ? `${rows.length} ${rows.length === 1 ? "entry" : "entries"}` : "No entries in these dates.", chart = "", shownFrom = hFrom, outOf = "";
+  let summary = rows.length ? `${rows.length} ${rows.length === 1 ? "entry" : "entries"}` : "No entries in these dates.", chart = "", shownFrom = hFrom;
   if (def.nums && rows.length) {
     let pts;
     if (def.daily) { // totals per day
@@ -410,65 +410,66 @@ function renderHealthReport() {
       const hi2 = pts.reduce((m, p) => p.v[0] > m.v[0] ? p : m, pts[0]), lo2 = pts.reduce((m, p) => p.v[0] < m.v[0] ? p : m, pts[0]);
       summary = hMetric === "bp" ? `Average ${a(0)}/${a(1)} · highest ${hi2.v[0]}/${hi2.v[1]} · lowest ${lo2.v[0]}/${lo2.v[1]} · ${plural(rows.length, "reading")}` : `Average ${a(0)} ${def.unit} · lowest ${lo} · highest ${hi} · ${plural(rows.length, "reading")}`;
     }
-    const rg = rangesFor(hMetric);
-    if (rg.length) {
-      const hiN = pts.filter(p => rg.some((r, i) => p.v[i] > r.hi)).length, loN = pts.filter(p => rg.some((r, i) => p.v[i] < r.lo)).length;
-      outOf = `${plural(hiN, def.daily ? "day" : "reading")} high · ${plural(loN, def.daily ? "day" : "reading")} low · ${plural(pts.length - pts.filter(p => rg.some((r, i) => p.v[i] > r.hi || p.v[i] < r.lo)).length, def.daily ? "day" : "reading")} in range`;
-    }
     const firstDay = rows.map(e => e.local.slice(0, 10)).sort()[0];
     shownFrom = firstDay > addDays(hFrom, 3) ? addDays(firstDay, -1) : hFrom;   // no empty weeks before the first reading
-    chart = chartSvg(pts, wallMs(shownFrom + " 00:00"), wallMs(addDays(hTo, 1) + " 00:00"), { width: ($("hReport").clientWidth || 600) - 32,
-      bars: !!def.daily, unit: def.unit, names: hMetric === "bp" ? ["Top number", "Bottom number"] : [def.label],
-      tip: p => p.label, ranges: rangesFor(hMetric) });
+    const span = [wallMs(shownFrom + " 00:00"), wallMs(addDays(hTo, 1) + " 00:00")], width = ($("hReport").clientWidth || 600) - 32;
+    const rg = rangesFor(hMetric), word = def.daily ? "day" : "reading";
+    if (rg.length) chart = rg.map((r, i) => {   // one chart per number, each with its own High / In range / Low zones
+      const v = pts.map(p => p.v[i]).filter(n => !isNaN(n)), hiN = v.filter(n => n > r.hi).length, loN = v.filter(n => n < r.lo).length;
+      return `<div class="cpart"><div class="chead">${rg.length > 1 ? `<b>${esc(r.name)}</b>` : ""}
+          <span class="pill hi">${hiN} high</span><span class="pill ok">${v.length - hiN - loN} in range</span><span class="pill lo">${loN} low</span>
+          <span class="small">In range: ${r.lo}–${r.hi}${def.unit ? " " + esc(def.unit) : ""}</span></div>
+        ${chartSvg(pts.map(p => ({ ...p, v: [p.v[i]] })), ...span, { width, bars: !!def.daily, unit: def.unit, names: [r.name], tip: p => p.label, zone: r, two: i, short: rg.length > 1 })}</div>`;
+    }).join("");
+    else chart = chartSvg(pts, ...span, { width, bars: !!def.daily, unit: def.unit, names: [def.label], tip: p => p.label });
   }
   const name = (S.settings && S.settings.name) || "Brian";
   $("hReport").innerHTML = `<div class="rhead"><h2>${def.label} report</h2>
       <label>From<input type="date" id="hFrom" value="${hFrom}" max="${hTo}"></label><label>To<input type="date" id="hTo" value="${hTo}" min="${hFrom}"></label>
       <button class="noprint" id="hPrint">Print or share</button></div>
-    <div class="chartbox"><p>${esc(name)}: ${esc(summary)}</p>${outOf ? `<p class="outof">${esc(outOf)}</p>` : ""}${chart}${RANGE_PARTS[hMetric] ? `<div class="rangebar"><span class="small">${rangesFor(hMetric).map(r => `${esc(r.name)}: low ${r.lo}, high ${r.hi}`).join(" · ")}</span><button class="noprint" data-hrange="${hMetric}">Set high and low</button></div>` : ""}<span class="small">${esc(longDay(shownFrom))} – ${esc(longDay(hTo))}</span></div>
+    <div class="chartbox"><p>${esc(name)}: ${esc(summary)}</p>${chart}${RANGE_PARTS[hMetric] ? `<button class="noprint linkbtn" data-hrange="${hMetric}">Change high and low</button>` : ""}<span class="small">${esc(longDay(shownFrom))} – ${esc(longDay(hTo))}</span></div>
     <h3 style="margin:6px 0">Entries</h3>
     ${rows.length ? rows.slice(0, 300).map(e => `<div class="hrow"><span class="when">${esc(shortDay(e.local.slice(0, 10)))}, ${esc(fmt12(e.local.slice(11)))}</span><span class="v">${esc(def.fmt(e))}${e.note ? `<br><span class="small" style="margin:0;font-weight:400">${esc(e.note)}</span>` : ""}</span><button class="noprint" data-hedit="${esc(e.id)}">Edit</button></div>`).join("") : `<p class="empty">Nothing logged between these dates.</p>`}`;
 }
-// The report chart: zooms to where the readings are, a key when there are two lines (blood pressure), bars for
-// daily totals (water, activity), a dashed line at the average, and each point's reading on tap/hover.
+// The report chart: zooms to where the readings are; bars for daily totals (water, activity); each point's reading on tap.
+// With a zone (o.zone = {lo, hi}): the chart is split into High / In range / Low areas, and each point or bar takes the
+// colour of the area it is in. Without one: a dashed average line.
 function chartSvg(pts, fromMs, toMs, o = {}) {
-  const names = o.names || [""], two = names.length > 1;
-  const dayMs = 864e5, W = Math.max(320, Math.min(720, Math.round(o.width || 680))), narrow = W < 520, H = narrow ? 230 : 280, L = 48, R = (o.ranges || []).length ? 46 : 12, T = 16, B = 40;
-  const rg = o.ranges || [], all = [...pts.flatMap(p => p.v), ...rg.flatMap(r => [r.lo, r.hi])].filter(v => !isNaN(v));
+  const z = o.zone, dayMs = 864e5, W = Math.max(320, Math.min(720, Math.round(o.width || 680))), narrow = W < 520;
+  const H = (narrow ? 210 : 250) - (o.short ? 30 : 0), L = 48, R = 12, T = 12, B = 36;
+  const all = [...pts.flatMap(p => p.v), ...(z ? [z.lo, z.hi] : [])].filter(v => !isNaN(v));
   let lo = Math.min(...all, o.bars ? 0 : Infinity), hi = Math.max(...all);
-  const span = Math.max(hi - lo, 4); if (!o.bars) lo = Math.max(0, lo - span * 0.15); hi = hi + span * 0.12;
-  const raw = (hi - lo) / 5, p10 = 10 ** Math.floor(Math.log10(raw || 1)), step = [1, 2, 2.5, 5, 10].map(m => m * p10).find(x => x >= raw) || raw;
+  const span = Math.max(hi - lo, 4); if (!o.bars) lo = Math.max(0, lo - span * 0.18); hi = hi + span * 0.15;
+  const raw = (hi - lo) / 4, p10 = 10 ** Math.floor(Math.log10(raw || 1)), step = [1, 2, 2.5, 5, 10].map(m => m * p10).find(x => x >= raw) || raw;
   lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
-  const x = t => L + (t - fromMs) / (toMs - fromMs) * (W - L - R), y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const x = t => L + (t - fromMs) / (toMs - fromMs) * (W - L - R), y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B), f = n => n.toFixed(1);
+  const state = v => !z ? "" : v > z.hi ? "hi" : v < z.lo ? "lo" : "ok";
   let g = "";
-  for (let v = lo; v <= hi + 1e-9; v += step) g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="ax" x="${L - 8}" y="${(y(v) + 5).toFixed(1)}" text-anchor="end">${Math.round(v * 10) / 10}</text>`;
-  if (o.unit) g += `<text class="ax" x="${L}" y="11" text-anchor="start">${esc(o.unit)}</text>`;
+  if (z) {   // the three areas, each named at its left edge
+    const yH = y(z.hi), yL = y(z.lo), top = T, bot = H - B;
+    g += `<rect class="zhi" x="${L}" y="${top}" width="${W - R - L}" height="${f(yH - top)}"/><rect class="zok" x="${L}" y="${f(yH)}" width="${W - R - L}" height="${f(yL - yH)}"/><rect class="zlo" x="${L}" y="${f(yL)}" width="${W - R - L}" height="${f(bot - yL)}"/>`;
+    g += `<line class="zedge hi" x1="${L}" x2="${W - R}" y1="${f(yH)}" y2="${f(yH)}"/><line class="zedge lo" x1="${L}" x2="${W - R}" y1="${f(yL)}" y2="${f(yL)}"/>`;
+    const lab = (cls, text, y0, y1) => y1 - y0 >= 18 ? `<text class="zt ${cls}" x="${L + 8}" y="${f(Math.min(y0 + 17, (y0 + y1) / 2 + 5))}">${text}</text>` : "";
+    g += lab("hi", "High", top, yH) + lab("ok", "In range", yH, yL) + lab("lo", "Low", yL, bot);
+  }
+  // y numbers: with a zone only the high and low numbers (plus the ends); otherwise an even grid
+  const ys = z ? [lo, z.lo, z.hi, hi] : Array.from({ length: Math.round((hi - lo) / step) + 1 }, (_, i) => lo + i * step);
+  ys.forEach(v => { if (!z) g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${f(y(v))}" y2="${f(y(v))}"/>`; g += `<text class="ax${z && (v === z.lo || v === z.hi) ? " axz" : ""}" x="${L - 8}" y="${f(y(v) + 5)}" text-anchor="end">${Math.round(v * 10) / 10}</text>`; });
+  if (o.unit && !z) g += `<text class="ax" x="${L}" y="10" text-anchor="start">${esc(o.unit)}</text>`;
   const days = Math.round((toMs - fromMs) / dayMs), fit = narrow ? 4 : 8, every = days <= fit ? 1 : days <= fit * 2 ? 2 : Math.ceil(days / fit);
-  for (let i = 0; i < days; i += every) { const t = fromMs + i * dayMs, dd = new Date(t); g += `<line class="tick" x1="${x(t).toFixed(1)}" x2="${x(t).toFixed(1)}" y1="${H - B}" y2="${H - B + 5}"/><text class="ax" x="${x(t + dayMs / 2).toFixed(1)}" y="${H - B + 22}" text-anchor="middle">${days <= fit && !narrow ? DAY3[dd.getUTCDay()] + " " : ""}${dd.getUTCDate()} ${MON3[dd.getUTCMonth()]}</text>`; }
+  for (let i = 0; i < days; i += every) { const t = fromMs + i * dayMs, dd = new Date(t); g += `<text class="ax" x="${f(x(t + dayMs / 2))}" y="${H - B + 22}" text-anchor="middle">${days <= fit && !narrow ? DAY3[dd.getUTCDay()] + " " : ""}${dd.getUTCDate()} ${MON3[dd.getUTCMonth()]}</text>`; }
   g += `<line class="axis" x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}"/>`;
-  // the in-range band, with the high line (red) and low line (amber); their numbers sit in the right margin, spaced so they never overlap
-  const tags = [];
-  rg.forEach(r => {
-    g += `<rect class="band" x="${L}" width="${W - R - L}" y="${y(r.hi).toFixed(1)}" height="${(y(r.lo) - y(r.hi)).toFixed(1)}"/>`;
-    [["hiL", r.hi], ["loL", r.lo]].forEach(([c, v]) => { g += `<line class="${c}" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/>`; tags.push({ c, v, at: y(v) + 5 }); });
-  });
-  tags.sort((a, b) => a.at - b.at).forEach((t, i, a) => { if (i && t.at - a[i - 1].at < 15) t.at = a[i - 1].at + 15; g += `<text class="rl ${t.c}t" x="${W - R + 6}" y="${t.at.toFixed(1)}">${Math.round(t.v * 10) / 10}</text>`; });
-  const sorted = [...pts].sort((a, b) => a.t - b.t), tip = p => o.tip ? `<title>${esc(o.tip(p))}</title>` : "";
+  const sorted = [...pts].sort((a, b) => a.t - b.t).filter(p => !isNaN(p.v[0])), tip = p => o.tip ? `<title>${esc(o.tip(p))}</title>` : "";
   if (o.bars) {
     const bw = Math.max(6, Math.min(40, (W - L - R) / days * 0.6));
-    const flag = v => rg[0] ? (v > rg[0].hi ? " hiB" : v < rg[0].lo ? " loB" : "") : "";
-    g += sorted.map(p => `<rect class="bar${flag(p.v[0])}" x="${(x(p.t) - bw / 2).toFixed(1)}" y="${y(p.v[0]).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(lo) - y(p.v[0])).toFixed(1)}" rx="4">${tip(p)}</rect>`).join("");
-  } else names.forEach((_, i) => {
-    const q = sorted.filter(p => p.v[i] != null && !isNaN(p.v[i])); if (!q.length) return;
-    const avg = q.reduce((a, p) => a + p.v[i], 0) / q.length;
-    if (!rg.length) g += `<line class="avg${i ? " avg2" : ""}" x1="${L}" x2="${W - R}" y1="${y(avg).toFixed(1)}" y2="${y(avg).toFixed(1)}"/>`;
-    if (q.length > 1) g += `<polyline class="${i ? "ln2" : "ln"}" points="${q.map(p => `${x(p.t).toFixed(1)},${y(p.v[i]).toFixed(1)}`).join(" ")}"/>`;
-    const flag = v => rg[i] ? (v > rg[i].hi ? " hiP" : v < rg[i].lo ? " loP" : "") : "";
-    g += q.map(p => `<circle class="${i ? "pt2" : "pt"}${flag(p.v[i])}" cx="${x(p.t).toFixed(1)}" cy="${y(p.v[i]).toFixed(1)}" r="${flag(p.v[i]) ? 6.5 : 5}">${tip(p)}</circle>`).join("");
-  });
-  const extra = rg.length ? `<span><i class="khi"></i>High line</span><span><i class="klo"></i>Low line</span><span><i class="kok"></i>In range</span>` : (!o.bars ? `<span><i class="kavg"></i>Average</span>` : "");
-  const key = (two || extra) ? `<div class="ckey">${two ? names.map((n, i) => `<span><i class="${i ? "k2" : "k1"}"></i>${esc(n)}</span>`).join("") : ""}${extra}</div>` : "";
-  return `${key}<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(names.join(" and "))} chart">${g}</svg>`;
+    g += sorted.map(p => `<rect class="bar ${state(p.v[0])}" x="${f(x(p.t) - bw / 2)}" y="${f(y(p.v[0]))}" width="${f(bw)}" height="${f(y(lo) - y(p.v[0]))}" rx="4">${tip(p)}</rect>`).join("");
+  } else if (sorted.length) {
+    if (!z) { const avg = sorted.reduce((a, p) => a + p.v[0], 0) / sorted.length; g += `<line class="avg" x1="${L}" x2="${W - R}" y1="${f(y(avg))}" y2="${f(y(avg))}"/>`; }
+    if (sorted.length > 1) g += `<polyline class="${z ? "lnz" : "ln"}" points="${sorted.map(p => `${f(x(p.t))},${f(y(p.v[0]))}`).join(" ")}"/>`;
+    g += sorted.map(p => `<circle class="pt ${state(p.v[0])}" cx="${f(x(p.t))}" cy="${f(y(p.v[0]))}" r="6">${tip(p)}</circle>`).join("");
+  }
+  const key = !z && !o.bars ? `<div class="ckey"><span><i class="kavg"></i>Average</span></div>` : "";
+  return `${key}<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc((o.names || []).join(" and "))} chart">${g}</svg>`;
 }
 const atOf = (d, t) => { const [y, m, dd] = d.split("-").map(Number), [h, mi] = t.split(":").map(Number); return zonedToDate(TZ, y, m, dd, h, mi); };
 function healthSheet(id) {
