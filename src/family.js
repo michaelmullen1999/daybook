@@ -351,6 +351,36 @@ function stockSheet(id) {
     D.saveDoc("meds", { ...m, stock: v === "" ? "" : +v }); toast("Supply updated");
   });
 }
+// A list of the medicines he takes now, A–Z, with how many, the dose, when and notes: to show, print or share
+function medRows() {
+  return S.meds.filter(active).sort(medSort).map(m => ({ name: m.name, qty: (m.qty || "").trim(), dose: (m.dose || "").trim(),
+    when: SLOTS.filter(([s]) => (m.slots || []).includes(s)).map(([s, l]) => `${l} (${fmt12(slotTime(s))})`).join(", "), notes: (m.notes || "").trim() }));
+}
+function medListHtml() {
+  const rows = medRows(), name = (S.settings && S.settings.name) || "Brian", k = btk();
+  return `<div class="medlist"><h3>${esc(name)}'s medications</h3><p class="small">As of ${esc(longDay(k))} ${k.slice(0, 4)} · ${plural(rows.length, "medicine")}</p>
+    ${rows.length ? `<table><thead><tr><th>Medicine</th><th>How many</th><th>Dose</th><th>When</th><th>Notes</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td data-l="Medicine"><b>${esc(r.name)}</b></td><td data-l="How many">${esc(r.qty || "–")}</td><td data-l="Dose">${esc(r.dose || "–")}</td><td data-l="When">${esc(r.when)}</td><td data-l="Notes">${esc(r.notes || "–")}</td></tr>`).join("")}
+    </tbody></table>` : `<p class="empty">No medicines on the list.</p>`}</div>`;
+}
+function medListText() {
+  const name = (S.settings && S.settings.name) || "Brian", k = btk();
+  return `${name}'s medications (as of ${longDay(k)} ${k.slice(0, 4)})\n\n` + medRows().map(r => `${r.name}\n  How many: ${r.qty || "–"} · Dose: ${r.dose || "–"}\n  When: ${r.when}${r.notes ? `\n  Notes: ${r.notes}` : ""}`).join("\n\n");
+}
+function medListSheet() {
+  sheet.open(`${medListHtml()}
+   <p class="small" id="mlMsg" aria-live="polite"></p>
+   <div class="acts"><button type="button" id="mlShare">Share or copy</button><button type="button" id="mlPrint">Print</button><button class="pri" data-act="cancel">Close</button></div>`, () => {});
+  $("mlPrint").addEventListener("click", () => {
+    $("printOut").innerHTML = medListHtml(); document.body.classList.add("printlist");
+    setTimeout(() => { window.print(); document.body.classList.remove("printlist"); }, 50);
+  });
+  $("mlShare").addEventListener("click", async () => {
+    const text = medListText();
+    try { if (navigator.share) { await navigator.share({ title: "Medication list", text }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+    try { await navigator.clipboard.writeText(text); $("mlMsg").textContent = "Copied. Paste it into a message or email."; } catch { $("mlMsg").textContent = "Couldn't share on this device. Use Print instead."; }
+  });
+}
 function manageSheet() {
   const all = [...S.meds].sort(medSort);
   sheet.open(`<h3>Manage medicines</h3>
@@ -965,6 +995,7 @@ document.addEventListener("click", async ev => {
   if (d.med) return tickMed(d.med, d.slot);
   if (b.id === "medAdd") return medSheet(null);
   if (b.id === "medManage") return manageSheet();
+  if (b.id === "medList") return medListSheet();
   if (d.medit) return medSheet(d.medit);
   if (d.mact) { const m = S.meds.find(x => x.id === d.mact); if (m) { const on = !active(m); D.saveDoc("meds", { ...m, active: on }); b.setAttribute("aria-checked", on); b.closest(".mrow").classList.toggle("off", !on); toast(on ? `${m.name} is back on the list` : `${m.name} switched off. Past ticks are kept.`); } return; }
   if (d.stock) return stockSheet(d.stock);

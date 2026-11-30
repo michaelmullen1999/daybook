@@ -260,6 +260,19 @@ body.printing .chartbox.mini svg.chart{display:block}
   .times{grid-template-columns:repeat(2,minmax(0,1fr))}
   .report .rhead input{width:150px}
 }
+.wide{width:100%;margin-top:10px}
+.medlist h3{margin:0}.medlist table{width:100%;border-collapse:collapse;margin-top:8px;font-size:16px}
+.medlist th{text-align:left;font-size:14px;color:var(--soft);border-bottom:2px solid var(--line);padding:6px 8px}
+.medlist td{border-bottom:1px solid var(--line);padding:8px;vertical-align:top;overflow-wrap:anywhere}
+@media(max-width:700px){.medlist thead{display:none}.medlist tr{display:block;border:2px solid var(--line);border-radius:12px;margin:8px 0;padding:6px 10px}
+  .medlist td{display:flex;gap:10px;border:0;padding:3px 0}.medlist td::before{content:attr(data-l);flex:0 0 84px;color:var(--soft);font-size:14px}.medlist td:first-child::before{display:none}}
+#printOut{display:none}
+@media print{
+  body.printlist>*:not(#printOut){display:none!important}
+  body.printlist #printOut{display:block;color:#000;background:#fff;padding:0}
+  body.printlist .medlist thead{display:table-header-group}body.printlist .medlist tr{display:table-row;border:0}body.printlist .medlist td{display:table-cell;border-bottom:1px solid #999}body.printlist .medlist td::before{display:none}
+  body.printlist .medlist th,body.printlist .small{color:#333}
+}
 /* printing a health report */
 @media print{
   body.printing #app>*:not(main),body.printing main>.tab:not(.on),body.printing #hMetrics,body.printing #hForm,body.printing #iForm,body.printing .noprint,body.printing .toast{display:none!important}
