@@ -334,13 +334,13 @@ function manageSheet() {
 
 /* ---------- health tracker ---------- */
 const MEALS = ["Breakfast", "Lunch", "Dinner", "Snack"], WHENS = ["Before breakfast", "Before lunch", "Before dinner", "After a meal", "Bedtime", "Other"];
-const METRICS = {
-  weight: { label: "Weight", unit: "lb", fields: [["v1", "Weight (lb)", "num", "182"]], fmt: e => `${e.v1} lb`, nums: e => [+e.v1] },
+const METRICS = {   // A–Z, as the buttons show them
+  activity: { label: "Activity", unit: "min", daily: true, fields: [["t1", "What", "text", "Walk, gardening…"], ["v1", "Minutes", "num", "30"]], fmt: e => `${e.t1 ? e.t1 + " · " : ""}${e.v1} min`, nums: e => [+e.v1] },
   bp: { label: "Blood pressure", unit: "", fields: [["v1", "Top number", "num", "128"], ["v2", "Bottom number", "num", "80"], ["v3", "Pulse (optional)", "numopt", "70"]], fmt: e => `${e.v1}/${e.v2}${e.v3 !== "" && e.v3 != null ? ` · pulse ${e.v3}` : ""}`, nums: e => [+e.v1, +e.v2] },
-  water: { label: "Water", unit: "cups", daily: true, fields: [["v1", "How much (cups)", "num", "2"]], fmt: e => `${e.v1} ${+e.v1 === 1 ? "cup" : "cups"}`, nums: e => [+e.v1] },
-  food: { label: "Food", fields: [["t1", "Meal", MEALS], ["t2", "What he ate", "text", "Oatmeal and berries"]], fmt: e => `${e.t1}: ${e.t2}` },
   sugar: { label: "Blood sugar", unit: "mg/dL", fields: [["v1", "Reading (mg/dL)", "num", "112"], ["t1", "When", WHENS]], fmt: e => `${e.v1} mg/dL${e.t1 ? ` · ${e.t1.toLowerCase()}` : ""}`, nums: e => [+e.v1] },
-  activity: { label: "Activity", unit: "min", daily: true, fields: [["t1", "What", "text", "Walk, gardening…"], ["v1", "Minutes", "num", "30"]], fmt: e => `${e.t1 ? e.t1 + " · " : ""}${e.v1} min`, nums: e => [+e.v1] }
+  food: { label: "Food", fields: [["t1", "Meal", MEALS], ["t2", "What he ate", "text", "Oatmeal and berries"]], fmt: e => `${e.t1}: ${e.t2}` },
+  water: { label: "Water", unit: "cups", daily: true, fields: [["v1", "How much (cups)", "num", "2"]], fmt: e => `${e.v1} ${+e.v1 === 1 ? "cup" : "cups"}`, nums: e => [+e.v1] },
+  weight: { label: "Weight", unit: "lb", fields: [["v1", "Weight (lb)", "num", "182"]], fmt: e => `${e.v1} lb`, nums: e => [+e.v1] }
 };
 let hMetric = "sugar", hFrom = "", hTo = "", hFormMetric = "";
 function fieldHtml([k, label, kind, ph], e, pre) {
@@ -378,47 +378,65 @@ const wallMs = local => { const [d, t] = local.split(" "); const [y, m, dd] = d.
 function renderHealthReport() {
   const def = METRICS[hMetric];
   const rows = S.health.filter(e => e.metric === hMetric && e.local && e.local.slice(0, 10) >= hFrom && e.local.slice(0, 10) <= hTo).sort((a, b) => b.local.localeCompare(a.local));
-  let summary = rows.length ? `${rows.length} ${rows.length === 1 ? "entry" : "entries"}` : "No entries in these dates.", chart = "";
+  let summary = rows.length ? `${rows.length} ${rows.length === 1 ? "entry" : "entries"}` : "No entries in these dates.", chart = "", shownFrom = hFrom;
   if (def.nums && rows.length) {
     let pts;
     if (def.daily) { // totals per day
       const by = {}; rows.forEach(e => { const k = e.local.slice(0, 10); by[k] = (by[k] || 0) + (+e.v1 || 0); });
-      pts = Object.entries(by).map(([k, v]) => ({ t: wallMs(k + " 12:00"), v: [v] }));
+      pts = Object.entries(by).map(([k, v]) => ({ t: wallMs(k + " 12:00"), v: [v], label: `${shortDay(k)}: ${Math.round(v * 10) / 10} ${def.unit}` }));
       const vals = Object.values(by), avg = vals.reduce((a, b) => a + b, 0) / vals.length;
       summary = `Average ${Math.round(avg * 10) / 10} ${def.unit} a day · ${plural(vals.length, "day")} logged`;
     } else {
-      pts = rows.map(e => ({ t: wallMs(e.local), v: def.nums(e) }));
+      pts = rows.map(e => ({ t: wallMs(e.local), v: def.nums(e), label: `${shortDay(e.local.slice(0, 10))}, ${fmt12(e.local.slice(11))}: ${def.fmt(e)}` }));
       const a = i => Math.round(pts.reduce((s, p) => s + p.v[i], 0) / pts.length);
       const lo = Math.min(...pts.map(p => p.v[0])), hi = Math.max(...pts.map(p => p.v[0]));
-      summary = hMetric === "bp" ? `Average ${a(0)}/${a(1)} · ${plural(rows.length, "reading")}` : `Average ${a(0)} ${def.unit} · lowest ${lo} · highest ${hi} · ${plural(rows.length, "reading")}`;
+      const hi2 = pts.reduce((m, p) => p.v[0] > m.v[0] ? p : m, pts[0]), lo2 = pts.reduce((m, p) => p.v[0] < m.v[0] ? p : m, pts[0]);
+      summary = hMetric === "bp" ? `Average ${a(0)}/${a(1)} · highest ${hi2.v[0]}/${hi2.v[1]} · lowest ${lo2.v[0]}/${lo2.v[1]} · ${plural(rows.length, "reading")}` : `Average ${a(0)} ${def.unit} · lowest ${lo} · highest ${hi} · ${plural(rows.length, "reading")}`;
     }
-    chart = chartSvg(pts, wallMs(hFrom + " 00:00"), wallMs(addDays(hTo, 1) + " 00:00"));
+    const firstDay = rows.map(e => e.local.slice(0, 10)).sort()[0];
+    shownFrom = firstDay > addDays(hFrom, 3) ? addDays(firstDay, -1) : hFrom;   // no empty weeks before the first reading
+    chart = chartSvg(pts, wallMs(shownFrom + " 00:00"), wallMs(addDays(hTo, 1) + " 00:00"), { width: ($("hReport").clientWidth || 600) - 32,
+      bars: !!def.daily, unit: def.unit, names: hMetric === "bp" ? ["Top number", "Bottom number"] : [def.label],
+      tip: p => p.label });
   }
   const name = (S.settings && S.settings.name) || "Brian";
   $("hReport").innerHTML = `<div class="rhead"><h2>${def.label} report</h2>
       <label>From<input type="date" id="hFrom" value="${hFrom}" max="${hTo}"></label><label>To<input type="date" id="hTo" value="${hTo}" min="${hFrom}"></label>
       <button class="noprint" id="hPrint">Print or share</button></div>
-    <div class="chartbox"><p>${esc(name)}: ${esc(summary)}</p>${chart}<span class="small">${esc(longDay(hFrom))} – ${esc(longDay(hTo))}</span></div>
+    <div class="chartbox"><p>${esc(name)}: ${esc(summary)}</p>${chart}<span class="small">${esc(longDay(shownFrom))} – ${esc(longDay(hTo))}</span></div>
     <h3 style="margin:6px 0">Entries</h3>
     ${rows.length ? rows.slice(0, 300).map(e => `<div class="hrow"><span class="when">${esc(shortDay(e.local.slice(0, 10)))}, ${esc(fmt12(e.local.slice(11)))}</span><span class="v">${esc(def.fmt(e))}${e.note ? `<br><span class="small" style="margin:0;font-weight:400">${esc(e.note)}</span>` : ""}</span><button class="noprint" data-hedit="${esc(e.id)}">Edit</button></div>`).join("") : `<p class="empty">Nothing logged between these dates.</p>`}`;
 }
-function chartSvg(pts, fromMs, toMs) {
-  const W = 640, H = 190, L = 40, R = 10, T = 10, B = 26;
+// The report chart: zooms to where the readings are, a key when there are two lines (blood pressure), bars for
+// daily totals (water, activity), a dashed line at the average, and each point's reading on tap/hover.
+function chartSvg(pts, fromMs, toMs, o = {}) {
+  const names = o.names || [""], two = names.length > 1;
+  const dayMs = 864e5, W = Math.max(320, Math.min(720, Math.round(o.width || 680))), narrow = W < 520, H = narrow ? 230 : 280, L = 48, R = 12, T = 16, B = 40;
   const all = pts.flatMap(p => p.v).filter(v => !isNaN(v));
-  let lo = Math.min(...all), hi = Math.max(...all); const span = Math.max(hi - lo, 4); lo = Math.max(0, lo - span * 0.2); hi = hi + span * 0.2;
+  let lo = Math.min(...all, o.bars ? 0 : Infinity), hi = Math.max(...all);
+  const span = Math.max(hi - lo, 4); if (!o.bars) lo = Math.max(0, lo - span * 0.15); hi = hi + span * 0.12;
+  const raw = (hi - lo) / 5, p10 = 10 ** Math.floor(Math.log10(raw || 1)), step = [1, 2, 2.5, 5, 10].map(m => m * p10).find(x => x >= raw) || raw;
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
   const x = t => L + (t - fromMs) / (toMs - fromMs) * (W - L - R), y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-  const raw = (hi - lo) / 4, p10 = 10 ** Math.floor(Math.log10(raw || 1)), step = [1, 2, 5, 10].map(m => m * p10).find(s => s >= raw) || raw;
   let g = "";
-  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="ax" x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${Math.round(v)}</text>`;
-  const days = Math.round((toMs - fromMs) / 864e5), every = Math.max(1, Math.ceil(days / 7));
-  for (let i = 0; i < days; i += every) { const t = fromMs + i * 864e5, d = new Date(t); g += `<text class="ax" x="${x(t + 432e5).toFixed(1)}" y="${H - 6}" text-anchor="middle">${d.getUTCDate()} ${MON3[d.getUTCMonth()]}</text>`; }
-  const s = [...pts].sort((a, b) => a.t - b.t);
-  [0, 1].forEach(i => {
-    const q = s.filter(p => p.v[i] != null && !isNaN(p.v[i])); if (!q.length) return;
+  for (let v = lo; v <= hi + 1e-9; v += step) g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="ax" x="${L - 8}" y="${(y(v) + 5).toFixed(1)}" text-anchor="end">${Math.round(v * 10) / 10}</text>`;
+  if (o.unit) g += `<text class="ax" x="${L}" y="11" text-anchor="start">${esc(o.unit)}</text>`;
+  const days = Math.round((toMs - fromMs) / dayMs), fit = narrow ? 4 : 8, every = days <= fit ? 1 : days <= fit * 2 ? 2 : Math.ceil(days / fit);
+  for (let i = 0; i < days; i += every) { const t = fromMs + i * dayMs, dd = new Date(t); g += `<line class="tick" x1="${x(t).toFixed(1)}" x2="${x(t).toFixed(1)}" y1="${H - B}" y2="${H - B + 5}"/><text class="ax" x="${x(t + dayMs / 2).toFixed(1)}" y="${H - B + 22}" text-anchor="middle">${days <= fit && !narrow ? DAY3[dd.getUTCDay()] + " " : ""}${dd.getUTCDate()} ${MON3[dd.getUTCMonth()]}</text>`; }
+  g += `<line class="axis" x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}"/>`;
+  const sorted = [...pts].sort((a, b) => a.t - b.t), tip = p => o.tip ? `<title>${esc(o.tip(p))}</title>` : "";
+  if (o.bars) {
+    const bw = Math.max(6, Math.min(40, (W - L - R) / days * 0.6));
+    g += sorted.map(p => `<rect class="bar" x="${(x(p.t) - bw / 2).toFixed(1)}" y="${y(p.v[0]).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(lo) - y(p.v[0])).toFixed(1)}" rx="4">${tip(p)}</rect>`).join("");
+  } else names.forEach((_, i) => {
+    const q = sorted.filter(p => p.v[i] != null && !isNaN(p.v[i])); if (!q.length) return;
+    const avg = q.reduce((a, p) => a + p.v[i], 0) / q.length;
+    g += `<line class="avg${i ? " avg2" : ""}" x1="${L}" x2="${W - R}" y1="${y(avg).toFixed(1)}" y2="${y(avg).toFixed(1)}"/>`;
     if (q.length > 1) g += `<polyline class="${i ? "ln2" : "ln"}" points="${q.map(p => `${x(p.t).toFixed(1)},${y(p.v[i]).toFixed(1)}`).join(" ")}"/>`;
-    g += q.map(p => `<circle class="${i ? "pt2" : "pt"}" cx="${x(p.t).toFixed(1)}" cy="${y(p.v[i]).toFixed(1)}" r="4"/>`).join("");
+    g += q.map(p => `<circle class="${i ? "pt2" : "pt"}" cx="${x(p.t).toFixed(1)}" cy="${y(p.v[i]).toFixed(1)}" r="5">${tip(p)}</circle>`).join("");
   });
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Chart">${g}</svg>`;
+  const key = two ? `<div class="ckey">${names.map((n, i) => `<span><i class="${i ? "k2" : "k1"}"></i>${esc(n)}</span>`).join("")}<span><i class="kavg"></i>Average</span></div>` : (!o.bars ? `<div class="ckey"><span><i class="kavg"></i>Average</span></div>` : "");
+  return `${key}<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(names.join(" and "))} chart">${g}</svg>`;
 }
 const atOf = (d, t) => { const [y, m, dd] = d.split("-").map(Number), [h, mi] = t.split(":").map(Number); return zonedToDate(TZ, y, m, dd, h, mi); };
 function healthSheet(id) {
