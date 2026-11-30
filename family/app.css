@@ -149,6 +149,9 @@ svg.chart{width:100%;height:auto;display:block}
 .pill.hi{background:color-mix(in srgb,var(--miss) 15%,transparent);color:var(--miss)}.pill.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}.pill.lo{background:color-mix(in srgb,var(--due) 16%,transparent);color:var(--due)}
 .linkbtn{background:none;border:0;padding:6px 0;min-height:0;color:var(--blue);font-weight:700;text-decoration:underline;cursor:pointer}
 .chartbox .small{display:block}
+.cbtop{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.cbtop p{flex:1}.cbtoggle{flex:none;min-height:40px;padding:6px 14px}
+.chartbox.mini svg.chart,.chartbox.mini .ckey,.chartbox.mini .chead>.small{display:none}.chartbox.mini .cpart{margin:6px 0 0}
+body.printing .chartbox.mini svg.chart{display:block}
 .rangef{border:2px solid var(--line);border-radius:12px;padding:8px 12px 12px;margin:10px 0;display:grid;grid-template-columns:1fr 1fr;gap:10px}.rangef legend{font-weight:700;padding:0 4px}
 .hrow{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:12px;align-items:center;padding:6px 0;border-bottom:2px solid var(--line);font-size:16px}
 .hrow .when{color:var(--soft)}.hrow .v{font-weight:700;overflow-wrap:anywhere}

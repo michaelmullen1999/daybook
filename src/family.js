@@ -392,6 +392,8 @@ function rangeSheet(m) {
     saveSettings({ healthRanges: { ...((S.settings && S.settings.healthRanges) || {}), [m]: out } }); toast("High and low saved");
   });
 }
+// Deborah can fold the charts away; the counts and summary stay. Kept in settings so it's the same on her iPad and iPhone.
+const chartsHidden = () => !!(S.settings && S.settings.hideCharts);
 function renderHealthReport() {
   const def = METRICS[hMetric];
   const rows = S.health.filter(e => e.metric === hMetric && e.local && e.local.slice(0, 10) >= hFrom && e.local.slice(0, 10) <= hTo).sort((a, b) => b.local.localeCompare(a.local));
@@ -427,7 +429,7 @@ function renderHealthReport() {
   $("hReport").innerHTML = `<div class="rhead"><h2>${def.label} report</h2>
       <label>From<input type="date" id="hFrom" value="${hFrom}" max="${hTo}"></label><label>To<input type="date" id="hTo" value="${hTo}" min="${hFrom}"></label>
       <button class="noprint" id="hPrint">Print or share</button></div>
-    <div class="chartbox"><p>${esc(name)}: ${esc(summary)}</p>${chart}${RANGE_PARTS[hMetric] ? `<button class="noprint linkbtn" data-hrange="${hMetric}">Change high and low</button>` : ""}<span class="small">${esc(longDay(shownFrom))} – ${esc(longDay(hTo))}</span></div>
+    <div class="chartbox${chartsHidden() ? " mini" : ""}"><div class="cbtop"><p>${esc(name)}: ${esc(summary)}</p>${chart ? `<button class="noprint cbtoggle" data-charts aria-expanded="${!chartsHidden()}">${chartsHidden() ? "Show chart" : "Hide chart"}${rangesFor(hMetric).length > 1 ? "s" : ""}</button>` : ""}</div>${chart}${RANGE_PARTS[hMetric] ? `<button class="noprint linkbtn" data-hrange="${hMetric}">Change high and low</button>` : ""}<span class="small">${esc(longDay(shownFrom))} – ${esc(longDay(hTo))}</span></div>
     <h3 style="margin:6px 0">Entries</h3>
     ${rows.length ? rows.slice(0, 300).map(e => `<div class="hrow"><span class="when">${esc(shortDay(e.local.slice(0, 10)))}, ${esc(fmt12(e.local.slice(11)))}</span><span class="v">${esc(def.fmt(e))}${e.note ? `<br><span class="small" style="margin:0;font-weight:400">${esc(e.note)}</span>` : ""}</span><button class="noprint" data-hedit="${esc(e.id)}">Edit</button></div>`).join("") : `<p class="empty">Nothing logged between these dates.</p>`}`;
 }
@@ -843,6 +845,7 @@ document.addEventListener("click", async ev => {
   if (d.stock) return stockSheet(d.stock);
   if (d.metric) { hMetric = d.metric; return renderHealth(); }
   if (d.hrange) return rangeSheet(d.hrange);
+  if (b.matches("[data-charts]")) { const h = !chartsHidden(); S.settings = { ...(S.settings || {}), hideCharts: h }; renderHealthReport(); saveSettings({ hideCharts: h }); return; }
   if (b.id === "hPrint") { document.body.classList.add("printing"); setTimeout(() => { window.print(); document.body.classList.remove("printing"); }, 50); return; }
   if (d.hedit) return healthSheet(d.hedit);
   if (d.tday) { tDay = d.tday; return renderTodo(); }
