@@ -137,7 +137,16 @@ svg.chart{width:100%;height:auto;display:block;overflow:visible}
 .chart .ln{fill:none;stroke:var(--blue);stroke-width:3;stroke-linejoin:round}.chart .ln2{fill:none;stroke:var(--DW);stroke-width:3;stroke-linejoin:round}
 .chart .pt{fill:var(--blue);stroke:var(--bg);stroke-width:2}.chart .pt2{fill:var(--DW);stroke:var(--bg);stroke-width:2}
 .chart .avg{stroke:var(--blue);stroke-width:1.5;stroke-dasharray:6 5;opacity:.6}.chart .avg2{stroke:var(--DW)}
-.chart .bar{fill:var(--blue)}
+.chart .bar{fill:var(--blue)}.chart .bar.hiB{fill:var(--miss)}.chart .bar.loB{fill:var(--due)}
+.chart .band{fill:color-mix(in srgb,var(--ok) 16%,transparent)}
+.chart .hiL{stroke:var(--miss);stroke-width:2;stroke-dasharray:8 5}.chart .loL{stroke:var(--due);stroke-width:2;stroke-dasharray:8 5}
+.chart .rl{font-size:13px;font-weight:700}.chart .hiLt{fill:var(--miss)}.chart .loLt{fill:var(--due)}
+.chart circle.hiP{stroke:var(--miss);stroke-width:3}.chart circle.loP{stroke:var(--due);stroke-width:3}
+.ckey .khi{height:0;border-top:3px dashed var(--miss)}.ckey .klo{height:0;border-top:3px dashed var(--due)}.ckey .kok{height:12px;background:color-mix(in srgb,var(--ok) 25%,transparent)}
+.chartbox .outof{font-weight:600;color:var(--soft);margin-top:-2px}
+.rangebar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:6px 0}.rangebar .small{margin:0}
+.rangef{border:2px solid var(--line);border-radius:12px;padding:8px 12px 12px;margin:10px 0;display:grid;grid-template-columns:1fr 1fr;gap:10px}.rangef legend{font-weight:700;padding:0 4px}
+
 .ckey{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--soft);margin:2px 0 6px}.ckey span{display:flex;align-items:center;gap:6px}
 .ckey i{display:inline-block;width:18px;height:4px;border-radius:2px}.ckey .k1{background:var(--blue)}.ckey .k2{background:var(--DW)}.ckey .kavg{height:0;border-top:2px dashed var(--soft)}
 .hrow{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:12px;align-items:center;padding:6px 0;border-bottom:2px solid var(--line);font-size:16px}
