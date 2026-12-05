@@ -90,6 +90,9 @@ function wxIcon(kind, night) {
 
 /* ---------- formatting (US style, as in Nicole's design) ---------- */
 const DAY3 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// one schedule line, as Nicole asked: "DW - Wise Women Brown bag from 1200-1330" (who, title, 24-hour times; no address or notes)
+const hhmm = hm => (hm || "").replace(":", "").padStart(4, "0");
+const tvLine = a => `${a.who ? `${a.who} - ` : ""}${a.title}${a.time ? ` from ${hhmm(a.time)}${a.endTime ? `-${hhmm(a.endTime)}` : ""}` : " (all day)"}`;
 function usTime(hm, keepZero) {
   const [h, m] = hm.split(":").map(Number), h12 = h % 12 || 12;
   return `${h12}${m || keepZero ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "a.m." : "p.m."}`;
@@ -139,7 +142,7 @@ function render() {
     const mm = hm => { const [h, m] = hm.split(":").map(Number); return h * 60 + m; };
     const appts = todaysEvents(tk).map(a => {
       const past = a.time && (a.endTime ? mm(a.endTime) <= nm : mm(a.time) + 60 <= nm);
-      return `<p class="si${past ? " past" : ""}">${a.time ? `${esc(usTime(a.time))}: ` : ""}${esc(a.title)}${a.who ? ` (${esc(a.who)})` : ""}${a.where ? ` - ${esc(a.where)}` : ""}</p>`;
+      return `<p class="si${past ? " past" : ""}">${esc(tvLine(a))}</p>`;
     });
     // to-do: just the top one; completed: ticked today
     const doneToday = t => t.repeat ? doneOn(t, tk) : (t.done && t.doneAt && dayKey(wall(TZ, new Date(t.doneAt))) === tk);
