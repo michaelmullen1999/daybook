@@ -90,9 +90,9 @@ function wxIcon(kind, night) {
 
 /* ---------- formatting (US style, as in Nicole's design) ---------- */
 const DAY3 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-// one schedule line, as Nicole asked: "DW - Wise Women Brown bag from 1200-1330" (who, title, 24-hour times; no address or notes)
-const hhmm = hm => (hm || "").replace(":", "").padStart(4, "0");
-const tvLine = a => `${a.who ? `${a.who} - ` : ""}${a.title}${a.time ? ` from ${hhmm(a.time)}${a.endTime ? `-${hhmm(a.endTime)}` : ""}` : " (all day)"}`;
+// one schedule line: "DW - Wise Women Brown bag from 12-1:30 p.m." (who, title, times; no address or notes)
+const tvSpan = (s, e) => { if (!e) return usTime(s); const a = usTime(s), b = usTime(e), same = a.slice(-4) === b.slice(-4); return `${same ? a.slice(0, -5) : a}-${b}`; };
+const tvLine = a => `${a.who ? `${a.who} - ` : ""}${a.title}${a.time ? ` from ${tvSpan(a.time, a.endTime)}` : " (all day)"}`;
 function usTime(hm, keepZero) {
   const [h, m] = hm.split(":").map(Number), h12 = h % 12 || 12;
   return `${h12}${m || keepZero ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "a.m." : "p.m."}`;

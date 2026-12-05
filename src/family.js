@@ -186,8 +186,9 @@ function renderCalTv(tk) {
   const hidden = eventsOn(tk).length - list.length;
   $("calTv").innerHTML = `<p class="h">Schedule:</p>${list.length ? list.map(e => {
     const past = e.time && (e.endTime ? mm(e.endTime) <= nm : mm(e.time) + 60 <= nm);
-    const hh = hm => (hm || "").replace(":", "").padStart(4, "0");   // the same line as the TV: "DW - Title from 1200-1330"
-    return `<p class="tsi${past ? " past" : ""}">${esc(`${e.who ? `${e.who} - ` : ""}${e.title}${e.time ? ` from ${hh(e.time)}${e.endTime ? `-${hh(e.endTime)}` : ""}` : " (all day)"}`)}</p>`;
+    // the same line as the TV: "DW - Title from 12-1:30 p.m."
+    const span = (a, b) => { if (!b) return usTime(a); const x = usTime(a), y = usTime(b); return `${x.slice(-4) === y.slice(-4) ? x.slice(0, -5) : x}-${y}`; };
+    return `<p class="tsi${past ? " past" : ""}">${esc(`${e.who ? `${e.who} - ` : ""}${e.title}${e.time ? ` from ${span(e.time, e.endTime)}` : " (all day)"}`)}</p>`;
   }).join("") : `<p class="dn">Nothing on the TV's schedule today.</p>`}${hidden ? `<p class="dn" style="margin-top:8px;color:#555">${plural(hidden, "appointment")} hidden from the TV</p>` : ""}`;
 }
 
