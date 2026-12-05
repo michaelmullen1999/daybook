@@ -168,11 +168,13 @@
 <section class="tab" id="t-settings">
   <div class="settings">
   <div>
-  <h2>Apple Calendar</h2>
-  <p class="small">Daybook copies appointments from Deborah's iPad Calendar every few minutes. On the iPad: <b>Calendar → Calendars → ⓘ next to her calendar → Public Calendar → Share Link</b>. Paste the link here.</p>
-  <form class="addrow" id="calForm"><label class="sr" for="calUrl">Public calendar link</label><input id="calUrl" placeholder="webcal://p…-caldav.icloud.com/published/2/…" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="pri">Save</button></form>
-  <p class="err" id="calMsg"></p>
+  <h2>Apple calendars</h2>
+  <p class="small">Daybook joins all of these into one calendar and copies them every few minutes. For each calendar on the iPad: <b>Calendar → Calendars → ⓘ next to it → Public Calendar → Share Link</b>. Paste the link here with a name.</p>
   <div id="calInfo"></div>
+  <h3 id="calAddH" style="margin:14px 0 6px;font-size:17px">Add a calendar</h3>
+  <form class="calform" id="calForm"><label class="sr" for="calName">Calendar name</label><input id="calName" placeholder="Name, like Brian's calendar" autocomplete="off">
+    <label class="sr" for="calUrl">Public calendar link</label><input id="calUrl" placeholder="webcal://p…-caldav.icloud.com/published/2/…" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="pri">Add</button></form>
+  <p class="err" id="calMsg"></p>
   <h2>TV screen</h2>
   <p class="small">Dark mode is easier on the eyes if Brian finds the screen too bright.</p>
   <div class="seg" role="group" aria-label="TV screen colours" id="tvTheme"><button data-tvtheme="light">Light</button><button data-tvtheme="dark">Dark</button><button data-tvtheme="evening">Dark in the evening</button></div>

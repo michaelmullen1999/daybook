@@ -290,6 +290,8 @@ body.printing .chartbox.mini svg.chart{display:block}
 #mRep select{width:auto;min-height:44px}
 @media(max-width:899px){.invgrid{grid-template-columns:minmax(0,1fr)}.datepick{font-size:19px}}
 @media(max-width:600px){.invc dl div{grid-template-columns:100px minmax(0,1fr)}.rrow{grid-template-columns:80px minmax(0,1fr)}.rtab.one{font-size:14px}.rtab td,.rtab th{padding:5px 4px}}
+#calInfo .item{flex-wrap:wrap;gap:8px}#calInfo .item>div:first-child{flex:1 1 200px;min-width:0}
+.calform{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.calform #calName{grid-column:1/-1}
 /* printing a health report */
 @media print{
   body.printing #app>*:not(main),body.printing main>.tab:not(.on),body.printing #hMetrics,body.printing #hForm,body.printing #iForm,body.printing .noprint,body.printing .toast{display:none!important}

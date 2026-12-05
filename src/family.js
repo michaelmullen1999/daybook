@@ -137,7 +137,7 @@ function occursOn(a, k) { // repeating appointments from before the move to Appl
   return false;
 }
 function eventsOn(k) {
-  const apple = S.calEvents.filter(e => e.date === k).map(e => ({ key: tagKey(e.uid || e.id), title: e.title || "(No title)", time: e.allDay ? "" : (e.time || ""), endTime: e.allDay ? "" : (e.endTime || ""), location: e.location || "", notes: e.notes || "" }));
+  const apple = S.calEvents.filter(e => e.date === k).map(e => ({ key: tagKey(e.uid || e.id), title: e.title || "(No title)", time: e.allDay ? "" : (e.time || ""), endTime: e.allDay ? "" : (e.endTime || ""), location: e.location || "", notes: e.notes || "", cal: e.cal || "" }));
   const own = S.appts.filter(a => a.date === k || (a.repeat && occursOn(a, k))).map(a => ({ key: "appt_" + a.id, title: a.title, time: a.time || "", endTime: "", location: a.where || "", notes: a.notes || "" }));
   return apple.concat(own).map(e => ({ ...e, who: tagOf(e.key) })).sort((a, b) => (a.time || "").localeCompare(b.time || ""));
 }
@@ -161,16 +161,17 @@ function renderCalendar() {
       <div class="tm">${esc(timeRange(e.time, e.endTime))}</div>
       <div><div class="t">${esc(e.title)}</div>
         ${e.location ? `<div class="s">${esc(e.location)} · <a href="https://www.google.com/maps/dir/?api=1&amp;destination=${encodeURIComponent(e.location.replace(/\n/g, ", "))}" target="_blank" rel="noopener"><b>Directions</b></a></div>` : ""}
-        ${e.notes ? `<div class="s">${esc(e.notes.slice(0, 400))}</div>` : ""}</div>
+        ${e.notes ? `<div class="s">${esc(e.notes.slice(0, 400))}</div>` : ""}${e.cal && calList(S.priv || {}).length > 1 ? `<div class="s calfrom">From ${esc(e.cal)}</div>` : ""}</div>
       <div class="tags"><small>${e.who ? "Who" : "Tag who it's for"}</small><div class="tagbtns">${TAGS.map(([w, cl]) => `<button class="${cl}" aria-pressed="${e.who === w}" data-tag="${esc(e.key)}" data-who="${w}" aria-label="${w === "BG" ? "Brian" : w === "DW" ? "Deborah" : "Both"}">${esc(w)}</button>`).join("")}</div>
         <span class="tvsw"><small>Show on TV</small><button class="switch green" role="switch" aria-checked="${onTv(e.key)}" aria-label="Show ${esc(e.title)} on the TV" data-tvshow="${esc(e.key)}"></button></span></div>
     </div>`;
   }).join("") : `<p class="empty">Nothing on this day.</p>`;
   renderCalTv(tk);
   const p = S.priv || {};
-  $("calStatus").innerHTML = !p.url ? `Apple Calendar isn't connected yet. <button class="link" data-tab="settings">Connect it in Settings</button>`
-    : p.error ? `<span style="color:var(--miss)">Couldn't copy from Apple Calendar: ${esc(p.error)}</span>`
-    : p.lastRun ? `Copied from Apple Calendar ${esc(ago(Date.now() - new Date(p.lastRun)))}.` : "Waiting for the first copy from Apple Calendar (a few minutes).";
+  const nCal = calList(p).length, which = nCal > 1 ? `${nCal} Apple calendars` : "Apple Calendar";
+  $("calStatus").innerHTML = !nCal ? `Apple Calendar isn't connected yet. <button class="link" data-tab="settings">Connect it in Settings</button>`
+    : p.error ? `<span style="color:var(--miss)">Couldn't copy ${nCal > 1 ? "one of the calendars" : "from Apple Calendar"}: ${esc(p.error)}</span>`
+    : p.lastRun ? `Copied from ${which} ${esc(ago(Date.now() - new Date(p.lastRun)))}.` : `Waiting for the first copy from ${which} (a few minutes).`;
 }
 function saveTag(key, patch) {
   const t = { ...(tagDoc(key) || {}), ...patch }, who = t.who || "", tv = t.tv !== false;
@@ -1015,11 +1016,18 @@ async function renderPush() {
   else if (pushId() && perm === "granted") box.innerHTML = `<p><b>Reminders are on for this device.</b></p>${what}<div class="row-btns"><button id="pushTest">Show a test reminder</button><button id="pushOff">Turn off on this device</button></div>`;
   else box.innerHTML = `${what}<div class="row-btns"><button class="pri" id="pushOn">Turn on reminders</button></div>`;
 }
+// the Apple calendars linked: a list (cals), or the older single link (url)
+const calList = p => Array.isArray(p.cals) ? p.cals.filter(c => c && c.url) : p.url ? [{ id: "main", name: "", url: p.url }] : [];
 function renderSettings() {
   const p = S.priv || {};
-  if (document.activeElement !== $("calUrl")) $("calUrl").value = p.url || "";
-  $("calInfo").innerHTML = p.url ? `<div class="item"><div><div class="t">${p.error ? "Not copying" : p.lastRun ? "Connected" : "Waiting for the first copy"}</div>
-    <div class="s">${p.error ? esc(p.error) : p.lastRun ? `Last copied ${esc(ago(Date.now() - new Date(p.lastRun)))}${p.count != null ? ` · ${plural(p.count, "appointment")}` : ""}` : "This takes a few minutes."}</div></div><button data-calremove="1">Remove link</button></div>` : "";
+  const cals = calList(p), cs = p.calStatus || {};
+  $("calInfo").innerHTML = cals.map((c, i) => {
+    const st = cs[c.id] || (c.id === "main" ? p : {});
+    return `<div class="item"><div><div class="t">${esc(c.name || `Calendar ${i + 1}`)}</div>
+      <div class="s">${st.error ? `<span style="color:var(--miss)">Not copying: ${esc(st.error)}</span>` : st.lastRun ? `Copied ${esc(ago(Date.now() - new Date(st.lastRun)))}${st.count != null ? ` · ${plural(st.count, "appointment")}` : ""}` : "Waiting for the first copy (a few minutes)"}</div></div>
+      <div class="row-btns" style="margin:0;flex-wrap:nowrap"><button data-calname="${esc(c.id)}">Rename</button><button data-calremove="${esc(c.id)}">Remove</button></div></div>`;
+  }).join("") || `<p class="empty">No calendars linked yet.</p>`;
+  $("calAddH").textContent = cals.length ? "Add another calendar" : "Add a calendar";
   const th = (S.settings && S.settings.tvTheme) || "light";
   document.querySelectorAll("[data-tvtheme]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tvtheme === th ? "true" : "false"));
   $("tvThemeNote").textContent = th === "dark" ? "The TV is dark all the time." : th === "evening" ? "The TV goes dark from 6 pm to 8 am (Portland time)." : "The TV is light (white background).";
@@ -1037,11 +1045,16 @@ function renderSettings() {
 }
 $("calForm").addEventListener("submit", ev => {
   ev.preventDefault(); $("calMsg").textContent = "";
-  const u = val("calUrl");
+  const u = val("calUrl"), name = val("calName"), cals = calList(S.priv || {});
   if (!u) { $("calMsg").textContent = "Paste the Public Calendar link from the iPad."; return; }
   if (!/^(webcal|https?):\/\/\S+$/i.test(u)) { $("calMsg").textContent = "That doesn't look like a calendar link. It starts with webcal://"; return; }
-  D.savePrivate({ url: u, by: me(), at: nowISO(), error: null, lastRun: null, count: null });
-  toast("Saved. Appointments appear within a few minutes.");
+  const same = x => x.replace(/^(webcal|https?):\/\//i, "").toLowerCase();
+  if (cals.some(c => same(c.url) === same(u))) { $("calMsg").textContent = "That calendar is already linked."; return; }
+  if (cals.length >= 10) { $("calMsg").textContent = "That's the most calendars Daybook can join (10)."; return; }
+  const next = [...cals, { id: D.newId(), name: name || `Calendar ${cals.length + 1}`, url: u, by: me(), at: nowISO() }];
+  D.savePrivate({ cals: next, url: next[0].url, by: me(), at: nowISO() });
+  $("calUrl").value = ""; $("calName").value = "";
+  toast("Saved. Its appointments join the calendar within a few minutes.");
 });
 $("devForm").addEventListener("submit", async ev => {
   ev.preventDefault(); $("devMsg").textContent = "";
@@ -1135,7 +1148,21 @@ document.addEventListener("click", async ev => {
   if (d.sbuy) { const i = S.shopping.find(x => x.id === d.sbuy); if (i) { D.saveDoc("shopping", { ...i, bought: nowISO(), boughtBy: me() }); toast(`${i.text} bought`, () => D.saveDoc("shopping", { ...i, bought: null })); } return; }
   if (d.sdel) { const i = S.shopping.find(x => x.id === d.sdel); if (i) { D.removeDoc("shopping", i.id); toast(`${i.text} deleted`, () => D.saveDoc("shopping", i)); } return; }
   if (d.sagain) { const i = S.shopping.find(x => x.id === d.sagain); if (i) { if (S.shopping.some(x => !x.bought && x.text.toLowerCase() === i.text.toLowerCase())) return toast(`${i.text} is already on the list`); D.saveDoc("shopping", { id: D.newId(), text: i.text, added: nowISO(), by: me(), bought: null }); toast(`${i.text} added to the list`); } return; }
-  if (d.calremove) { if (!confirmTap(b, "Tap again to remove")) return; D.savePrivate({ url: "", error: null, lastRun: null, count: null }); return toast("Link removed"); }
+  if (d.calname) {
+    const cals = calList(S.priv || {}), c = cals.find(x => x.id === d.calname); if (!c) return;
+    sheet.open(`<h3>Name this calendar</h3><label for="cnN">Name</label><input id="cnN" value="${esc(c.name || "")}" placeholder="Brian's calendar">
+      <div class="acts"><button data-act="cancel">Cancel</button><button class="pri" data-act="save">Save</button></div>`, () => {
+      const n = $("cnN").value.trim(); if (!n) { sheet.msg("Type a name."); return false; }
+      D.savePrivate({ cals: cals.map(x => x.id === c.id ? { ...x, name: n } : x) }); toast("Name saved");
+    });
+    return;
+  }
+  if (d.calremove) {
+    if (!confirmTap(b, "Tap again to remove")) return;
+    const next = calList(S.priv || {}).filter(c => c.id !== d.calremove);
+    D.savePrivate({ cals: next, url: next.length ? next[0].url : "", ...(next.length ? {} : { error: null, lastRun: null, count: null }) });
+    return toast("Calendar removed. Its appointments leave within a few minutes.");
+  }
   if (d.devdel) { if (!confirmTap(b, "Tap again to disconnect")) return; D.removeDevice(d.devdel); return toast("Disconnected"); }
   if (d.famdel) { if (!confirmTap(b, "Tap again to remove")) return; D.removeFamily(d.famdel); return toast("Removed"); }
   if (b.id === "pushOn") {
