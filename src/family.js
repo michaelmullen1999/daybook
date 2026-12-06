@@ -335,14 +335,15 @@ function tickMed(id, s, k = btk()) {
 }
 /* ---------- skipping a day: a repeating task, or a medicine at one of its times, with a note why ---------- */
 const SKIP_WHY = ["Fell asleep", "Too late, next dose soon", "Exam or test coming up", "Doctor said to skip", "Felt unwell", "Ran out"];
-function skipSheet({ title, choices, onSave }) {
+// Cancel and Skip stay pinned to the bottom of the window, so they're in reach however long the list is
+function skipSheet({ title, choices, onSave, unit = "dose" }) {
   sheet.open(`<h3>${esc(title)}</h3>
    <p class="hint">Tick each time to skip, and say why for each one. It won't count as taken or done, and no reminder is sent.</p>
    <div class="skipwhen">${choices.map((c, i) => `<div class="skc"><label><input type="checkbox" data-skipc="${i}" ${i === 0 ? "checked" : ""}> ${esc(c.label)}</label>
      <input class="skr" id="skr${i}" data-skr="${i}" placeholder="Why? (optional)" aria-label="Why skip ${esc(c.label)}" ${i === 0 ? "" : "disabled"}></div>`).join("")}</div>
    <p class="small" style="margin:8px 0 4px">Quick reasons. Tap one to put it in the box you're on:</p>
    <div class="chips" style="margin:0 0 8px">${SKIP_WHY.map(w => `<button type="button" data-skipwhy="${esc(w)}">${esc(w)}</button>`).join("")}</div>
-   <div class="acts"><button data-act="cancel">Cancel</button><button class="pri" data-act="save">Skip</button></div>`, () => {
+   <div class="acts pinned"><button data-act="cancel">Cancel</button><button class="pri" data-act="save" id="skGo" data-unit="${esc(unit)}">Skip 1 ${esc(unit)}</button></div>`, () => {
     const pick = [...document.querySelectorAll("[data-skipc]")].filter(x => x.checked).map(x => ({ ...choices[+x.dataset.skipc], note: $("skr" + x.dataset.skipc).value.trim() }));
     if (!pick.length) { sheet.msg("Tick at least one time to skip."); return false; }
     onSave(pick);
@@ -351,10 +352,16 @@ function skipSheet({ title, choices, onSave }) {
 }
 // which reason box a quick-reason chip fills: the one last tapped into
 let skFocus = 0;
-document.addEventListener("focusin", ev => { if (ev.target.dataset && ev.target.dataset.skr != null) skFocus = +ev.target.dataset.skr; });
+document.addEventListener("focusin", ev => {
+  if (ev.target.dataset && ev.target.dataset.skr != null) skFocus = +ev.target.dataset.skr;
+  // with the phone keyboard up, bring the box being typed in above the pinned buttons
+  if (ev.target.closest && ev.target.closest("#sheet") && $("sheet").querySelector(".acts.pinned") && /INPUT|TEXTAREA/.test(ev.target.tagName)) setTimeout(() => ev.target.scrollIntoView({ block: "center", behavior: "smooth" }), 300);
+});
 document.addEventListener("change", ev => {
   const c = ev.target.dataset && ev.target.dataset.skipc; if (c == null) return;
   const box = $("skr" + c); box.disabled = !ev.target.checked;
+  const n = document.querySelectorAll("[data-skipc]:checked").length, go = $("skGo");
+  if (go) { go.disabled = !n; go.textContent = n ? `Skip ${n} ${go.dataset.unit}${n === 1 ? "" : "s"}` : "Tick a time to skip"; }
   if (ev.target.checked) {   // start it with the reason from the ticked time above it; it can be changed
     if (!box.value) { const above = [...document.querySelectorAll("[data-skipc]")].filter(x => x.checked && +x.dataset.skipc < +c).pop(); if (above) box.value = $("skr" + above.dataset.skipc).value; }
     skFocus = +c; box.focus();
@@ -398,7 +405,7 @@ function medSkipSheet(id, slot) {
 function taskSkipSheet(id) {
   const t = S.todos.find(x => x.id === id); if (!t) return;
   const days = occurrences(startOf(t), t.repeat, tDay, addDays(tDay, 62)).filter(d => !doneOn(t, d) && !skipOf(t, d)).slice(0, 7);
-  skipSheet({ title: `Skip: ${t.text}`, choices: days.map(d => ({ d, label: `${d === btk() ? "Today" : d === addDays(btk(), 1) ? "Tomorrow" : DAYS[weekdayOf(d)]} (${shortDay(d)})` })), onSave: pick => {
+  skipSheet({ title: `Skip: ${t.text}`, unit: "day", choices: days.map(d => ({ d, label: `${d === btk() ? "Today" : d === addDays(btk(), 1) ? "Tomorrow" : DAYS[weekdayOf(d)]} (${shortDay(d)})` })), onSave: pick => {
     const cur = S.todos.find(x => x.id === id) || t, sk = { ...(cur.skipped || {}) };
     pick.forEach(c => { sk[c.d] = { note: c.note, by: me(), at: nowISO() }; });
     const keep = Object.fromEntries(Object.entries(sk).filter(([d]) => d >= addDays(btk(), -60)));
