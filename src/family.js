@@ -60,7 +60,7 @@ D.onUser(u => {
     $("problem").textContent = "Can't reach Daybook right now. Check your connection."; $("problem").hidden = false;
   };
   Object.entries(NAMES).forEach(([n, k]) => unsubs.push(D.watch(n, data => {
-    S[k] = data || (k === "settings" || k === "priv" ? null : []); $("problem").hidden = true;
+    S[k] = data || (k === "settings" || k === "priv" ? null : []); $("problem").hidden = true; loadedSet.add(n); scheduleSync();
     if (n === "settings" && !started) { started = true; $("gate").hidden = true; $("gateExtras").hidden = true; $("app").hidden = false; }
     renderAll();
   }, onErr(n))));
@@ -403,10 +403,11 @@ function taskSkipSheet(id) {
     pick.forEach(c => { sk[c.d] = { note: c.note, by: me(), at: nowISO() }; });
     const keep = Object.fromEntries(Object.entries(sk).filter(([d]) => d >= addDays(btk(), -60)));
     D.saveTodo({ ...cur, start: startOf(cur), skipped: keep });
+    if (cur.link && cur.link.kind === "meds") setTimeout(() => linkedSkipPrompt(cur, pick.map(c => c.d)), 300);
     toast(pick.length === 1 ? "Skipped" : `Skipped ${pick.length} days`, () => { const c2 = S.todos.find(x => x.id === id); if (c2) { const s2 = { ...(c2.skipped || {}) }; pick.forEach(c => delete s2[c.d]); D.saveTodo({ ...c2, skipped: s2 }); } });
   } });
 }
-function unskipTask(id, k) { const t = S.todos.find(x => x.id === id); if (!t) return; const sk = { ...(t.skipped || {}) }; delete sk[k]; D.saveTodo({ ...t, skipped: sk }); toast("Put back on the list"); }
+function unskipTask(id, k) { const t = S.todos.find(x => x.id === id); if (!t) return; const sk = { ...(t.skipped || {}) }; delete sk[k]; D.saveTodo(t.link ? withAuto({ ...t, skipped: sk }, k, "off") : { ...t, skipped: sk }); toast("Put back on the list"); }
 
 function medSheet(id) {
   const m = S.meds.find(x => x.id === id) || { name: "", dose: "", qty: "", slots: [], stock: "", perDose: 1, warnDays: 7, notes: "", active: true };
@@ -754,6 +755,9 @@ function diabSheet(id) {
   });
 }
 const mdef = m => METRICS[m];
+document.addEventListener("change", ev => {
+  if (ev.target.id === "lkKind") { const t = S.todos.find(x => x.id === ev.target.dataset.lktask); $("lkArea").innerHTML = linkArea(ev.target.value, t && t.link, t && t.id); }
+});
 $("t-meds").addEventListener("change", ev => {
   const id = ev.target.id, v = ev.target.value;
   if (id === "mPick" && v) { mDay = v; renderMeds(); }
@@ -833,11 +837,12 @@ function renderTodo() {
   $("tList").innerHTML = list.length ? list.map((t, i) => {
     const top = tDay === tk && tvT && t.id === tvT.id, w = whoOf(t);
     const meta = [top ? "On the TV" : "", !t.repeat && t.due && t.due < tk ? `From ${shortDay(t.due)}` : "", repLabel(t), t.by ? `Added by ${t.by}` : ""].filter(Boolean).join(" · ");
+    const lk = linkLabel(t);
     return `<li class="ti ${top ? "top" : ""}" data-id="${esc(t.id)}">
       <span class="hd" aria-hidden="true" title="Drag to change the order"><svg width="20" height="22" viewBox="0 0 20 22"><g fill="currentColor"><circle cx="6" cy="5" r="2"/><circle cx="14" cy="5" r="2"/><circle cx="6" cy="11" r="2"/><circle cx="14" cy="11" r="2"/><circle cx="6" cy="17" r="2"/><circle cx="14" cy="17" r="2"/></g></svg></span>
       <span class="num">${i + 1}</span>
       <button class="cb" data-tdone="${esc(t.id)}" aria-label="Done: ${esc(t.text)}"></button>
-      <span class="tx"><b>${esc(t.text)}</b>${meta ? `<small>${esc(meta)}</small>` : ""}</span>
+      <span class="tx"><b>${esc(t.text)}</b>${meta ? `<small>${esc(meta)}</small>` : ""}${lk ? `<small class="lklab">${esc(lk)}</small>` : ""}</span>
       <span class="tact"><span class="whosw" role="group" aria-label="Whose task"><button class="BG" aria-pressed="${w === "BG"}" data-twho="${esc(t.id)}" data-who="BG" aria-label="Brian's: can show on the TV">BG</button><button class="DW" aria-pressed="${w === "DW"}" data-twho="${esc(t.id)}" data-who="DW" aria-label="Deborah's: app only">DW</button></span>
       <button class="mv" data-tmove="-1" data-id="${esc(t.id)}" aria-label="Move up" ${i === 0 ? "disabled" : ""}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 9l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       <button class="mv" data-tmove="1" data-id="${esc(t.id)}" aria-label="Move down" ${i === list.length - 1 ? "disabled" : ""}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
@@ -859,6 +864,7 @@ function moveTask(id, dir) {
 }
 function doneTask(id, k) {
   const t = S.todos.find(x => x.id === id); if (!t) return; k = k || (t.repeat ? tDay : btk()) || btk();
+  if (t.link) return linkedTick(t, k);
   if (t.repeat) {
     const was = Array.isArray(t.doneDays) ? t.doneDays : (t.lastDone ? [localOf(t.lastDone).day] : []);
     const days = [...new Set([...was, k])].sort().slice(-90);
@@ -871,24 +877,200 @@ function doneTask(id, k) {
 }
 function undoTask(id, k) {
   const t = S.todos.find(x => x.id === id); if (!t) return; k = k || btk();
+  if (t.link) return linkedUntick(t, k);
   if (t.repeat) {
     const was = Array.isArray(t.doneDays) ? t.doneDays : (t.lastDone ? [localOf(t.lastDone).day] : []);
     D.saveTodo({ ...t, start: startOf(t), doneDays: was.filter(d => d !== k) });
   } else D.saveTodo({ ...t, done: false, doneAt: null });
   toast("Put back on the list");
 }
-function todoSheet(id) {
+/* ---------- linked to-dos: one entry updates both the To-do list and Medications or Health ----------
+   t.link = { kind: "health", metric: "bp", from: "00:00", to: "11:59", since }   a reading in that window on the day ticks it
+          | { kind: "meds", doses: [{ med, slot }], since }                       its doses taken (or all skipped) tick (or skip) it
+   t.linkAuto[day] says why that day is as it is, so automatic changes can be undone and the person's own choices are left alone:
+     "reading" / "meds": ticked because of the entries · "mskip": skipped because every medicine was skipped
+     "anyway": ticked with "check off anyway" · "off": the person unticked it themselves, so it isn't ticked again automatically */
+const LINK_HEALTH = { bp: { label: "Blood pressure", metric: "bp" } };   // more Health subsections can be added here
+const LINK_PRESETS = [["Morning", "00:00", "11:59"], ["Afternoon", "12:00", "23:59"]];
+const slotLabel = sl => (SLOTS.find(x => x[0] === sl) || [, sl])[1];
+const slotIx = sl => SLOTS.findIndex(x => x[0] === sl);
+const doseOk = d => { const m = S.meds.find(x => x.id === d.med); return !!m && active(m) && (m.slots || []).includes(d.slot); };
+const fmt12u = hm => fmt12(hm).toUpperCase().replace(/\./g, "");   // 12:00 AM
+function linkLabel(t) {
+  const l = t.link; if (!l) return "";
+  if (l.kind === "health") return `Linked: ${(LINK_HEALTH[l.metric] || {}).label || l.metric}, ${fmt12u(l.from)} to ${fmt12u(l.to)}`;
+  const slots = [...new Set(l.doses.map(d => d.slot))].sort((a, b) => slotIx(a) - slotIx(b));
+  return `Linked: Medications, ${slots.map(slotLabel).join(" & ")}, ${plural(l.doses.length, "med")}`;
+}
+const inWindow = (hm, l) => hm >= l.from && hm <= l.to;
+const linkReadings = (l, k) => S.health.filter(e => e.metric === l.metric && e.local && e.local.slice(0, 10) === k && inWindow(e.local.slice(11), l));
+function doseState(d, k) { const l = S.medLogs.find(x => x.id === `${k}_${d.med}_${d.slot}`); return !l ? "" : l.skipped ? "skipped" : "taken"; }
+const isDoneOn = (t, k) => t.repeat ? doneOn(t, k) : !!t.done;
+function withDone(t, k, on) {   // the task with day k ticked or unticked
+  if (t.repeat) {
+    const was = Array.isArray(t.doneDays) ? t.doneDays : (t.lastDone ? [localOf(t.lastDone).day] : []);
+    const days = on ? [...new Set([...was, k])].sort().slice(-90) : was.filter(d => d !== k);
+    return { ...t, start: startOf(t), doneDays: days, ...(on && k === btk() ? { lastDone: nowISO() } : {}) };
+  }
+  return { ...t, done: on, doneAt: on ? nowISO() : null };
+}
+const withAuto = (t, k, v) => { const a = { ...(t.linkAuto || {}) }; if (v) a[k] = v; else delete a[k]; return { ...t, linkAuto: Object.fromEntries(Object.entries(a).filter(([d]) => d >= addDays(btk(), -60))) }; };
+function linkDays(t) {   // the days to check: from when it was linked (at most 14 days back) to today, on days the task is due
+  const tk = btk(), from = [t.link.since || tk, addDays(tk, -14)].sort()[1], out = [];
+  if (t.repeat) { for (let k = from; k <= tk; k = addDays(k, 1)) if (taskOn(t, k)) out.push(k); }
+  else { const d = t.due || tk; if (d >= from && d <= tk) out.push(d); if (d < tk) out.push(tk); }
+  return [...new Set(out)];
+}
+// one task on one day: returns the task as it should be (the same object if nothing changes)
+function evalLink(t, k) {
+  const auto = (t.linkAuto || {})[k], done = isDoneOn(t, k), sk = skipOf(t, k);
+  if (auto === "off" || auto === "anyway") return t;
+  if (t.link.kind === "health") {
+    const has = linkReadings(t.link, k).length > 0;
+    if (has && !done && !sk) return withAuto(withDone(t, k, true), k, "reading");
+    if (!has && done && auto === "reading") return withAuto(withDone(t, k, false), k, null);
+    return t;
+  }
+  const st = t.link.doses.map(d => doseState(d, k)), all = st.length > 0 && st.every(Boolean), anyTaken = st.includes("taken");
+  const unskip = x => { const s2 = { ...(x.skipped || {}) }; delete s2[k]; return { ...x, skipped: s2 }; };
+  if (all && anyTaken) {
+    if (sk && auto === "mskip") return withAuto(withDone(unskip(t), k, true), k, "meds");
+    if (!done && !sk) return withAuto(withDone(t, k, true), k, "meds");
+  } else if (all) {   // every linked dose was skipped
+    const first = S.medLogs.find(x => x.id === `${k}_${t.link.doses[0].med}_${t.link.doses[0].slot}`) || {};
+    const skipIt = x => withAuto({ ...x, start: startOf(x), skipped: { ...(x.skipped || {}), [k]: { note: "Its medicines were skipped", by: first.by || "", at: nowISO(), auto: true } } }, k, "mskip");
+    if (done && auto === "meds") return skipIt(withDone(t, k, false));
+    if (!done && !sk && t.repeat) return skipIt(t);
+  } else {   // some doses still to do
+    if (done && auto === "meds") return withAuto(withDone(t, k, false), k, null);
+    if (sk && auto === "mskip") return withAuto(unskip(t), k, null);
+  }
+  return t;
+}
+const loadedSet = new Set(); let syncT = 0;
+function scheduleSync() { clearTimeout(syncT); syncT = setTimeout(syncLinks, 2000); }
+function syncLinks() {
+  if (!["todos", "meds", "medLogs", "health"].every(n => loadedSet.has(n))) return;   // never judge from half-loaded data
+  for (const t0 of S.todos.filter(t => t.link)) {
+    let t = t0;
+    if (t.link.kind === "meds" && S.meds.length) {   // a medicine removed, stopped or moved to other times drops out of the link
+      const keep = t.link.doses.filter(doseOk);
+      if (keep.length !== t.link.doses.length) {
+        if (!keep.length) { D.saveTodo({ ...t, link: null, linkNote: "Its linked medicines changed, so it's no longer linked. Edit it to link it again." }); toast(`“${t.text}” is no longer linked: its medicines changed.`); continue; }
+        t = { ...t, link: { ...t.link, doses: keep } };
+      }
+    }
+    for (const k of linkDays(t)) t = evalLink(t, k);
+    if (JSON.stringify(t) !== JSON.stringify(t0)) D.saveTodo(t);
+  }
+}
+const listAnd = a => a.length <= 1 ? (a[0] || "") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`;
+const medName = id => (S.meds.find(m => m.id === id) || {}).name || "a medicine";
+function takeDose(med, slot, k) {
+  const m = S.meds.find(x => x.id === med); if (!m) return;
+  const e = { id: `${k}_${med}_${slot}`, date: k, med, slot, name: m.name, dose: medDetail(m), at: nowISO(), by: me(), ...(k < btk() ? { late: true } : {}) };
+  D.saveDoc("medLogs", e); addOld(e);
+  if (tracked(m)) D.saveDoc("meds", { ...m, stock: Math.max(0, +m.stock - (+m.perDose || 1)) });
+}
+// ticking / unticking / skipping a linked task by hand
+function linkedTick(t, k) {
+  const l = t.link, when = k === btk() ? "today" : longDay(k);
+  const save = x => { D.saveTodo(x); toast(`Done for ${when}`, () => { const c = S.todos.find(y => y.id === t.id); if (c) linkedUntick(c, k); }); };
+  if (l.kind === "health") {
+    if (linkReadings(l, k).length) return save(withAuto(withDone(t, k, true), k, "reading"));
+    const lab = ((LINK_HEALTH[l.metric] || {}).label || "health").toLowerCase();
+    sheet.open(`<h3>No ${esc(lab)} reading yet</h3>
+      <p>There's no ${esc(lab)} reading between ${esc(fmt12u(l.from))} and ${esc(fmt12u(l.to))} ${k === btk() ? "today" : "on " + esc(longDay(k))}.</p>
+      <div class="acts"><button data-act="cancel">Cancel</button><button type="button" id="lkAnyway">Check off anyway</button><button class="pri" data-act="save">Add a reading now</button></div>`, () => {
+        hMetric = l.metric; goTab("health");
+        const hm = hmOf(bw());
+        $("hDate").value = k; $("hTime").value = k === btk() && inWindow(hm, l) ? hm : l.from;
+        toast("Add the reading. The task ticks itself once it's saved.");
+      });
+    $("lkAnyway").addEventListener("click", () => { sheet.close(); save(withAuto(withDone(t, k, true), k, "anyway")); });
+    return;
+  }
+  const todo = l.doses.filter(d => !doseState(d, k));
+  const slots = [...new Set(l.doses.map(d => d.slot))].sort((a, b) => slotIx(a) - slotIx(b)).map(slotLabel).join(" & ");
+  if (!todo.length) return save(withAuto(withDone(t, k, true), k, "meds"));
+  sheet.open(`<h3>Mark ${esc(listAnd(todo.map(d => medName(d.med))))} (${esc(slots)}) as taken?</h3>
+    <p class="hint">This ticks ${todo.length === 1 ? "it" : "them"} in Medications for ${esc(when)}.${todo.length < l.doses.length ? " Doses already ticked or skipped stay as they are." : ""}</p>
+    <div class="acts"><button data-act="cancel">Cancel</button><button class="pri" data-act="save">Yes, mark as taken</button></div>`, () => {
+      todo.forEach(d => takeDose(d.med, d.slot, k));
+      save(withAuto(withDone(S.todos.find(y => y.id === t.id) || t, k, true), k, "meds"));
+    });
+}
+function linkedUntick(t, k) {
+  const l = t.link, off = () => D.saveTodo(withAuto(withDone(S.todos.find(y => y.id === t.id) || t, k, false), k, "off"));
+  if (l.kind === "health") {
+    if (!linkReadings(l, k).length) { off(); return toast("Put back on the list"); }
+    sheet.open(`<h3>Untick “${esc(t.text)}”?</h3><p>This task is linked to a ${esc(((LINK_HEALTH[l.metric] || {}).label || "").toLowerCase())} reading that's already recorded. The reading will stay in Health.</p>
+      <div class="acts"><button data-act="cancel">Cancel</button><button class="pri" data-act="save">Untick</button></div>`, () => { off(); toast("Put back on the list"); });
+    return;
+  }
+  off();
+  sheet.open(`<h3>Put back on the list</h3><p>The medicines are still recorded as taken in Medications. You can change them there.</p>
+    <div class="acts"><button type="button" id="lkGoMeds">Open Medications</button><button class="pri" data-act="cancel">OK</button></div>`, () => {});
+  $("lkGoMeds").addEventListener("click", () => { sheet.close(); mView = "log"; mDay = k; goTab("meds"); });
+}
+function linkedSkipPrompt(t, days) {
+  const names = t.link.doses.map(d => `${medName(d.med)} (${slotLabel(d.slot)})`);
+  sheet.open(`<h3>Now update the medicines</h3><p>“${esc(t.text)}” is linked to ${esc(listAnd(names))}. Skip ${t.link.doses.length === 1 ? "it" : "them"} in Medications too, with a reason for each.</p>
+    <div class="acts"><button data-act="cancel">Later</button><button class="pri" data-act="save">Open Medications</button></div>`, () => { mView = "log"; mDay = days[0]; goTab("meds"); });
+}
+// the Link part of the task form
+function linkArea(kind, l, tid) {
+  if (kind === "health") {
+    const h = l && l.kind === "health" ? l : { metric: "bp", from: "00:00", to: "11:59" };
+    return `<label for="lkMetric">Health measure</label><select id="lkMetric">${Object.entries(LINK_HEALTH).map(([k, v]) => `<option value="${k}" ${k === h.metric ? "selected" : ""}>${v.label}</option>`).join("")}</select>
+      <label>Readings taken between</label><div class="chips" style="margin:4px 0 6px">${LINK_PRESETS.map(([n, a, b]) => `<button type="button" data-lkpre="${a}-${b}">${n} (${fmt12u(a)} to ${fmt12u(b)})</button>`).join("")}</div>
+      <div class="two"><div><label for="lkFrom">From</label><input type="time" id="lkFrom" value="${h.from}"></div><div><label for="lkTo">To</label><input type="time" id="lkTo" value="${h.to}"></div></div>`;
+  }
+  if (kind === "meds") {
+    const mine = new Set(((l && l.kind === "meds" && l.doses) || []).map(d => d.med + "|" + d.slot)), owner = {};
+    S.todos.filter(x => x.id !== tid && x.link && x.link.kind === "meds" && !(x.done && !x.repeat)).forEach(x => x.link.doses.forEach(d => { owner[d.med + "|" + d.slot] = x.text; }));
+    const meds = S.meds.filter(active).sort(medSort);
+    return `<p class="small" style="margin:6px 0">Tick the doses this task stands for. Each dose can belong to one task.</p>` + (SLOTS.map(([sl, lab]) => {
+      const list = meds.filter(m => (m.slots || []).includes(sl)); if (!list.length) return "";
+      return `<fieldset class="lkslot"><legend>${lab}</legend>${list.map(m => { const key = m.id + "|" + sl, o = owner[key];
+        return `<label class="${o ? "taken" : ""}"><input type="checkbox" data-lkdose="${esc(key)}" ${mine.has(key) ? "checked" : ""} ${o ? "disabled" : ""}> ${esc(m.name)}${o ? ` <small>(linked to “${esc(o)}”)</small>` : ""}</label>`; }).join("")}</fieldset>`;
+    }).join("") || `<p class="empty">No medicines yet.</p>`);
+  }
+  return "";
+}
+function readLink() {
+  const kind = $("lkKind").value; if (!kind) return { link: null };
+  if (kind === "health") {
+    const from = $("lkFrom").value, to = $("lkTo").value;
+    if (!from || !to || from >= to) return { err: "Pick a start time before the end time." };
+    return { link: { kind, metric: $("lkMetric").value, from, to } };
+  }
+  const doses = [...document.querySelectorAll("[data-lkdose]")].filter(x => x.checked && !x.disabled).map(x => { const [med, slot] = x.dataset.lkdose.split("|"); return { med, slot }; });
+  if (!doses.length) return { err: "Tick at least one medicine dose to link." };
+  return { link: { kind, doses } };
+}
+const sameLink = (a, b) => JSON.stringify(a ? { ...a, since: 0 } : null) === JSON.stringify(b ? { ...b, since: 0 } : null);
+function todoSheet(id, opts = {}) {
   const t = S.todos.find(x => x.id === id); if (!t) return;
   sheet.open(`<h3>Edit task</h3>
    <label for="teT">Task</label><input id="teT" value="${esc(t.text)}">
    <div class="two"><div><label for="teD">${t.repeat ? "Starts" : "Day"}</label><input type="date" id="teD" value="${esc(t.repeat ? startOf(t) : (t.due || btk()))}"></div>
    <div><label for="teR">Repeats</label><select id="teR">${[["", "Once"], ...Object.entries(REP)].map(([v, l]) => `<option value="${v}" ${v === (t.repeat || "") ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
+   <label for="lkKind">Link</label><select id="lkKind" data-lktask="${esc(id)}">${[["", "None"], ["meds", "Medications"], ["health", "Health"]].map(([v, l]) => `<option value="${v}" ${v === ((t.link && t.link.kind) || (opts.link || "")) ? "selected" : ""}>${l}</option>`).join("")}</select>
+   ${t.linkNote && !t.link ? `<p class="small" style="color:var(--due)">${esc(t.linkNote)}</p>` : ""}
+   <div id="lkArea">${linkArea((t.link && t.link.kind) || opts.link || "", t.link, id)}</div>
    <div class="acts"><button data-act="delete">Delete</button><button data-act="cancel">Cancel</button><button class="pri" data-act="save">Save</button></div>`, mode => {
     if (mode === "delete") { D.deleteTodo(id); return toast("Task deleted", () => D.saveTodo(t)); }
     if (!val("teT")) { sheet.msg("Type the task."); return false; }
+    const lk = readLink(t.link); if (lk.err) { sheet.msg(lk.err); return false; }
     const due = $("teD").value || btk();
-    const rep = $("teR").value;
-    D.saveTodo({ ...t, text: val("teT"), due, start: rep ? due : null, repeat: rep, done: rep ? false : !!t.done, prio: (rep || due === t.due) ? t.prio ?? null : 1e6 }); toast("Task updated");
+    const rep = $("teR").value, cur = S.todos.find(x => x.id === id) || t;
+    const changed = !sameLink(cur.link, lk.link);
+    const link = lk.link ? (changed ? { ...lk.link, since: btk() } : cur.link) : null;
+    D.saveTodo({ ...cur, text: val("teT"), due, start: rep ? due : null, repeat: rep, done: rep ? false : !!cur.done, prio: (rep || due === cur.due) ? cur.prio ?? null : 1e6,
+      link, linkNote: null, ...(changed ? { linkAuto: {} } : {}) });
+    toast(changed ? (link ? "Task linked. Checking today now." : "Task unlinked") : "Task updated");
+    if (changed && link) setTimeout(syncLinks, 400);   // check today straight away
   });
 }
 $("tForm").addEventListener("submit", ev => {
@@ -896,8 +1078,10 @@ $("tForm").addEventListener("submit", ev => {
   const ids = dayTasks(tDay).map(t => t.id);
   setOrder(ids); // number the existing ones, so the new task goes to the bottom
   const rep = $("tRep").value;
-  D.saveTodo({ id: D.newId(), text, due: tDay || btk(), start: rep ? (tDay || btk()) : null, repeat: rep, doneDays: [], done: false, who: $("tWho").value === "DW" ? "DW" : "BG", by: me(), created: nowISO(), prio: ids.length + 1 });
-  $("tText").value = ""; $("tRep").value = ""; toast("Task added");
+  const nid = D.newId(), lk = $("tLink").value;
+  D.saveTodo({ id: nid, text, due: tDay || btk(), start: rep ? (tDay || btk()) : null, repeat: rep, doneDays: [], done: false, who: $("tWho").value === "DW" ? "DW" : "BG", by: me(), created: nowISO(), prio: ids.length + 1 });
+  $("tText").value = ""; $("tRep").value = ""; $("tLink").value = ""; toast("Task added");
+  if (lk) setTimeout(() => todoSheet(nid, { link: lk }), 250);   // choose what it links to
 });
 // drag to reorder (finger or mouse), using the dotted handle
 $("tList").addEventListener("pointerdown", ev => {
@@ -1161,6 +1345,7 @@ document.addEventListener("click", async ev => {
   if (d.stock) return stockSheet(d.stock);
   if (d.metric) { hMetric = d.metric; return renderHealth(); }
   if (d.hrange) return rangeSheet(d.hrange);
+  if (d.lkpre) { const [a, z] = d.lkpre.split("-"); $("lkFrom").value = a; $("lkTo").value = z; return; }
   if (d.lowtog) { const sw = $(d.lowtog + "low"); sw.setAttribute("aria-checked", sw.getAttribute("aria-checked") !== "true"); syncLowBox(d.lowtog); return; }
   if (d.lowdid) { const box = $(d.into); if (box) { box.value = box.value && !box.value.split(", ").includes(d.lowdid) ? `${box.value}, ${d.lowdid}` : d.lowdid; box.focus(); } return; }
   if (b.matches("[data-charts]")) { const h = !chartsHidden(); S.settings = { ...(S.settings || {}), hideCharts: h }; renderHealthReport(); saveSettings({ hideCharts: h }); return; }
