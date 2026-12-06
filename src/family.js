@@ -754,6 +754,14 @@ function diabSheet(id) {
   });
 }
 const mdef = m => METRICS[m];
+$("t-meds").addEventListener("change", ev => {
+  const id = ev.target.id, v = ev.target.value;
+  if (id === "mPick" && v) { mDay = v; renderMeds(); }
+  if (id === "rFrom" && v) { rFrom = v > rTo ? rTo : v; renderMeds(); }
+  if (id === "rTo" && v) { rTo = v < rFrom ? rFrom : v; renderMeds(); }
+  if (id === "rMed") { rMed = v; renderMeds(); }
+});
+$("mPick").addEventListener("click", ev => { try { ev.target.showPicker(); } catch {} });
 function healthSheet(id) {
   const e = S.health.find(x => x.id === id); if (!e) return; if (DIAB.has(e.metric)) return diabSheet(id); const def = METRICS[e.metric];
   sheet.open(`<h3>Edit ${def.label.toLowerCase()}</h3>

@@ -58,6 +58,7 @@ export function makeSheet() {
   return {
     open(html, save) { const t = document.getElementById("toast"); if (t) t.classList.remove("on"); sheet.innerHTML = html; onSave = save; ov.classList.add("on"); const f = sheet.querySelector("input,textarea,select"); if (f) f.focus(); },
     isOpen: () => ov.classList.contains("on"),
+    close,
     msg(text) { let w = sheet.querySelector(".warn.msg"); if (!w) { w = document.createElement("div"); w.className = "warn msg"; sheet.querySelector("h3").after(w); } w.textContent = text; }
   };
 }
