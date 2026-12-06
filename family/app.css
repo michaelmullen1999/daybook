@@ -157,7 +157,7 @@ svg.chart{width:100%;height:auto;display:block}
 .irow{display:grid;grid-template-columns:90px 76px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:2px solid var(--line);font-size:16px}
 .irow .when{color:var(--soft)}.irow .v{overflow-wrap:anywhere}.irow .v small{display:block;color:var(--soft);font-size:14px}
 .irow .tag{border-radius:999px;padding:3px 0;text-align:center;font-size:14px;font-weight:700}.tag.ins{background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--blue)}.tag.lo{background:color-mix(in srgb,var(--due) 18%,transparent);color:var(--due)}
-@media(max-width:600px){.irow{grid-template-columns:72px minmax(0,1fr) auto}.irow .when{grid-column:1/2}.irow .tag{grid-column:2/3;justify-self:start;padding:3px 12px}.irow .v{grid-column:1/3}.irow button{grid-column:3;grid-row:1/3}}
+@media(max-width:600px){.irow{grid-template-columns:72px minmax(0,1fr) auto}.irow .when{grid-column:1/2}.irow .tags{grid-column:2/3;flex-direction:row;justify-self:start}.irow .tags .tag{display:inline-block}.irow .tag{padding:3px 12px}.irow .v{grid-column:1/3}.irow button{grid-column:3;grid-row:1/3}}
 .cbtop{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.cbtop p{flex:1}.cbtoggle{flex:none;min-height:40px;padding:6px 14px}
 .chartbox.mini svg.chart,.chartbox.mini .ckey,.chartbox.mini .chead>.small{display:none}.chartbox.mini .cpart{margin:6px 0 0}
 body.printing .chartbox.mini svg.chart{display:block}
@@ -240,7 +240,7 @@ body.printing .chartbox.mini svg.chart{display:block}
   header.top{padding:calc(8px + env(safe-area-inset-top)) 14px 8px;gap:10px;flex-wrap:wrap}
   .alertbox{order:3;flex:1 1 100%;max-width:none;margin:0}
   main{padding:14px 14px calc(96px + env(safe-area-inset-bottom))}
-  nav.tabbar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--bg);border-top:2px solid var(--line);padding:4px 4px calc(6px + env(safe-area-inset-bottom))}
+  nav.tabbar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--bg);border-top:2px solid var(--line);padding:4px 4px calc(6px + env(safe-area-inset-bottom))}
   nav.tabbar button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--soft);padding:6px 0;min-height:56px}
   nav.tabbar svg{width:24px;height:24px}
   nav.tabbar button[aria-current=true]{color:var(--blue)}
@@ -292,6 +292,12 @@ body.printing .chartbox.mini svg.chart{display:block}
 @media(max-width:600px){.invc dl div{grid-template-columns:100px minmax(0,1fr)}.rrow{grid-template-columns:80px minmax(0,1fr)}.rtab.one{font-size:14px}.rtab td,.rtab th{padding:5px 4px}}
 #calInfo .item{flex-wrap:wrap;gap:8px}#calInfo .item>div:first-child{flex:1 1 200px;min-width:0}
 .calform{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.calform #calName{grid-column:1/-1}
+.dbanner{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;border-radius:14px;padding:12px 16px;margin:0 0 14px;background:color-mix(in srgb,var(--blue) 12%,var(--bg));border:2px solid var(--blue)}
+.dbanner b{font-size:19px}.dbanner span{font-size:16px;color:var(--soft)}
+.dbanner.none{background:color-mix(in srgb,var(--due) 12%,var(--bg));border-color:var(--due)}
+.lowtog{display:flex;align-items:center;gap:10px;margin:14px 0 4px;font-weight:600}
+.lowbox{border:2px solid color-mix(in srgb,var(--due) 50%,transparent);border-radius:12px;padding:4px 12px 12px;margin:8px 0}
+.irow .tags{display:flex;flex-direction:column;gap:4px}.irow .tags .tag{display:block}
 /* printing a health report */
 @media print{
   body.printing #app>*:not(main),body.printing main>.tab:not(.on),body.printing #hMetrics,body.printing #hForm,body.printing #iForm,body.printing .noprint,body.printing .toast{display:none!important}

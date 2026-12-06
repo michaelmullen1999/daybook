@@ -81,7 +81,6 @@ function renderAll() {
   if (tab === "calendar") renderCalendar();
   else if (tab === "meds") renderMeds();
   else if (tab === "health") renderHealth();
-  else if (tab === "insulin") renderInsulin();
   else if (tab === "todo") renderTodo();
   else if (tab === "shopping") renderShopping();
   else if (tab === "notes") renderNotes();
@@ -511,9 +510,14 @@ function readFields(def, pre) {
   return { out };
 }
 function renderHealth() {
-  const tk = btk(), def = METRICS[hMetric];
+  const tk = btk(); if (hMetric === "sugar") hMetric = "diabetes";
   if (!hTo) { hTo = tk; hFrom = addDays(tk, -29); }
-  $("hMetrics").innerHTML = Object.entries(METRICS).map(([k, m]) => `<button data-metric="${k}" aria-pressed="${k === hMetric}">${m.label}</button>`).join("");
+  // Blood sugar and Insulin are together as Diabetes Care
+  const subs = [...Object.entries(METRICS).filter(([k]) => k !== "sugar").map(([k, m]) => [k, m.label]), ["diabetes", "Diabetes Care"]].sort((a, b) => a[1].localeCompare(b[1]));
+  $("hMetrics").innerHTML = subs.map(([k, l]) => `<button data-metric="${k}" aria-pressed="${k === hMetric}">${l}</button>`).join("");
+  if (hMetric === "diabetes") return renderDiabetes();
+  $("hBanner").hidden = true;
+  const def = METRICS[hMetric];
   if (hFormMetric !== hMetric || !$("hDate")) { // rebuild the form only when the measure changes, so typing isn't lost
     hFormMetric = hMetric; const w = bw();
     $("hForm").innerHTML = `<h2>Add ${def.label.toLowerCase()}</h2>
@@ -546,8 +550,9 @@ function rangeSheet(m) {
 // Deborah can fold the charts away; the counts and summary stay. Kept in settings so it's the same on her iPad and iPhone.
 const chartsHidden = () => !!(S.settings && S.settings.hideCharts);
 function renderHealthReport() {
+  if (hMetric === "diabetes") return renderDiabetes();
   const def = METRICS[hMetric];
-  const rows = S.health.filter(e => (e.metric === hMetric || hMetric === "sugar" && INS[e.metric]) && e.local && e.local.slice(0, 10) >= hFrom && e.local.slice(0, 10) <= hTo).sort((a, b) => b.local.localeCompare(a.local));
+  const rows = S.health.filter(e => e.metric === hMetric && e.local && e.local.slice(0, 10) >= hFrom && e.local.slice(0, 10) <= hTo).sort((a, b) => b.local.localeCompare(a.local));
   let summary = rows.length ? `${rows.length} ${rows.length === 1 ? "entry" : "entries"}` : "No entries in these dates.", chart = "", shownFrom = hFrom;
   if (def.nums && rows.length) {
     let pts;
@@ -625,107 +630,132 @@ function chartSvg(pts, fromMs, toMs, o = {}) {
   return `${key}<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc((o.names || []).join(" and "))} chart">${g}</svg>`;
 }
 const atOf = (d, t) => { const [y, m, dd] = d.split("-").map(Number), [h, mi] = t.split(":").map(Number); return zonedToDate(TZ, y, m, dd, h, mi); };
-/* ---------- Insulin: he takes it when the monitor reads high, so each dose is logged with its reading.
-   Lows are logged with what he did about them. Both are kept in "health" (family only) and show on the Blood sugar chart. ---------- */
-const LOW_DID = ["Juice", "Glucose tablets", "Snack", "Meal", "Sweets", "Rested"];
-const INS = {
-  insulin: { label: "Insulin", fields: [["v1", "Blood sugar reading (mg/dL)", "num", "245"], ["v2", "Insulin given (units)", "num", "6"]],
-    fmt: e => `Reading ${e.v1} · ${e.v2} ${+e.v2 === 1 ? "unit" : "units"} of insulin`, nums: e => [+e.v1] },
-  low: { label: "Low", fields: [["v1", "Low reading (mg/dL)", "num", "62"], ["t1", "What he did", "did", "Juice"], ["v3", "Reading afterwards (optional)", "numopt", "98"]],
-    fmt: e => `Low ${e.v1} · ${e.t1}${e.v3 !== "" && e.v3 != null ? ` · then ${e.v3}` : ""}`, nums: e => [+e.v1] }
-};
-const mdef = m => METRICS[m] || INS[m];
-let iKind = "insulin", iFormKind = "", iFrom = "", iTo = "";
-function insFields(kind, e, pre) {
-  return INS[kind].fields.map(f => f[2] !== "did" ? fieldHtml(f, e, pre) : `<label for="${pre}t1">What he did</label>
-    <div class="chips" style="margin:4px 0 6px">${LOW_DID.map(w => `<button type="button" data-lowdid="${esc(w)}" data-into="${pre}t1">${esc(w)}</button>`).join("")}</div>
-    <input id="${pre}t1" value="${esc(e ? e.t1 || "" : "")}" placeholder="Had a glass of juice">`).join("");
+/* ---------- Diabetes Care (Health): blood sugar readings, insulin doses and lows in one place.
+   Older entries stay exactly as they were saved: "sugar" (reading + when), "insulin" (reading + units), "low" (reading +
+   what he did + recheck). New and edited entries are saved as "sugar" with whatever applies: v1 reading, units, t1 when,
+   low (ticked "This was a low"), did, after. Each entry is one document, so nothing shows or counts twice. ---------- */
+const DIAB = new Set(["sugar", "insulin", "low"]), LOW_DID = ["Juice", "Glucose tablets", "Snack", "Meal", "Sweets", "Rested"];
+const sugarRange = () => rangesFor("sugar")[0];
+const numOr = v => v === "" || v == null || isNaN(+v) ? null : +v;
+function dnorm(e) {
+  if (e.metric === "insulin") return { reading: numOr(e.v1), units: numOr(e.v2), when: e.t1 || "", flagLow: false, did: "", after: null };
+  if (e.metric === "low") return { reading: numOr(e.v1), units: null, when: e.when || "", flagLow: true, did: e.t1 || "", after: numOr(e.v3) };
+  return { reading: numOr(e.v1), units: numOr(e.units), when: e.t1 || "", flagLow: !!e.low, did: e.did || "", after: numOr(e.after) };
 }
-function readIns(kind, pre) {
-  const out = {};
-  for (const [k, label, kind2] of INS[kind].fields) {
-    const v = val(pre + k), short = label.replace(/ \(.*/, "").toLowerCase();
-    if (kind2 === "num" && (v === "" || isNaN(+v))) return { err: `Type a number for the ${short}.` };
-    if (kind2 === "numopt" && v !== "" && isNaN(+v)) return { err: "The reading afterwards should be a number, or blank." };
-    if (kind2 === "did" && !v) return { err: "Say what he did about the low." };
-    out[k] = kind2.startsWith("num") && v !== "" ? +v : v;
-  }
-  return { out };
+const isDose = n => n.units != null && n.units > 0;   // 0 units or blank is a reading, not a dose
+const isLowE = n => n.flagLow || (n.reading != null && n.reading < sugarRange().lo);
+const unitsTxt = u => `${Math.round(u * 10) / 10} ${+u === 1 ? "unit" : "units"}`;
+function dText(n) {
+  const p = [];
+  if (isLowE(n)) { p.push(n.reading != null ? `Low ${n.reading}` : "Low"); if (n.did) p.push(n.did); if (n.after != null) p.push(`recheck ${n.after}`); }
+  else if (n.reading != null) p.push(`Reading ${n.reading}`);
+  if (isDose(n)) p.push(`${unitsTxt(n.units)} of insulin`);
+  if (n.when) p.push(n.when.toLowerCase());
+  return p.join(" · ");
 }
-function renderInsulin() {
-  const tk = btk();
-  if (!iTo) { iTo = tk; iFrom = addDays(tk, -13); }
-  if (iFormKind !== iKind || !$("iDate")) {
-    iFormKind = iKind; const w = bw();
-    $("iForm").innerHTML = `<div class="chips" role="group" aria-label="What to log">
-        <button type="button" data-ikind="insulin" aria-pressed="${iKind === "insulin"}">Insulin given</button><button type="button" data-ikind="low" aria-pressed="${iKind === "low"}">Low reading</button></div>
-      <h2>${iKind === "insulin" ? "Log insulin" : "Log a low"}</h2>
-      <div class="two"><div><label for="iDate">Date</label><input type="date" id="iDate" value="${dayKey(w)}" max="${tk}"></div><div><label for="iTime">Time</label><input type="time" id="iTime" value="${hmOf(w)}"></div></div>
+// a sensible "When" from the time of day; the person can change it
+const whenFor = hm => { const h = +(hm || "00:00").slice(0, 2); return h >= 4 && h < 11 ? "Before breakfast" : h >= 11 && h < 14 ? "Before lunch" : h >= 17 && h < 20 ? "Before dinner" : h >= 20 || h < 4 ? "Bedtime" : "Other"; };
+function diabFields(pre, n, local) {
+  const name = (S.settings && S.settings.name) || "Brian", showLow = n && isLowE(n);
+  return `<label for="${pre}r">Blood sugar reading (mg/dL)</label><input id="${pre}r" type="number" inputmode="decimal" value="${n && n.reading != null ? n.reading : ""}" placeholder="148">
+    <label for="${pre}u">Insulin given (units)</label><input id="${pre}u" type="number" inputmode="decimal" value="${n && n.units != null ? n.units : ""}" placeholder="Leave blank if none">
+    <label for="${pre}w">When</label><select id="${pre}w" data-whenfor="${pre}">${WHENS.map(w => `<option ${((n && n.when) || whenFor((local || "").slice(11))) === w ? "selected" : ""}>${w}</option>`).join("")}</select>
+    <p class="small" id="${pre}wh">${n && n.when ? "" : "Picked from the time. Change it if it's wrong."}</p>
+    <label class="lowtog"><button type="button" class="switch" role="switch" aria-checked="${!!(n && n.flagLow)}" id="${pre}low" data-lowtog="${pre}"></button> This was a low</label>
+    <div class="lowbox" id="${pre}lowbox" ${showLow ? "" : "hidden"}>
+      <label for="${pre}did">What ${esc(name)} did</label>
+      <div class="chips" style="margin:4px 0 6px">${LOW_DID.map(w => `<button type="button" data-lowdid="${esc(w)}" data-into="${pre}did">${esc(w)}</button>`).join("")}</div>
+      <input id="${pre}did" value="${esc(n ? n.did : "")}" placeholder="Had a glass of juice">
+      <label for="${pre}after">Reading afterwards (optional)</label><input id="${pre}after" type="number" inputmode="decimal" value="${n && n.after != null ? n.after : ""}" placeholder="98">
+    </div>`;
+}
+function readDiab(pre) {
+  const r = $(pre + "r").value.trim(), u = $(pre + "u").value.trim(), af = $(pre + "after").value.trim(), low = $(pre + "low").getAttribute("aria-checked") === "true";
+  if (r !== "" && (isNaN(+r) || +r <= 0)) return { err: "The reading should be a number." };
+  if (u !== "" && (isNaN(+u) || +u < 0)) return { err: "The insulin should be a number of units, or blank." };
+  if (af !== "" && isNaN(+af)) return { err: "The reading afterwards should be a number, or blank." };
+  if (r === "" && (u === "" || +u === 0) && !low) return { err: "Add a blood sugar reading, the insulin given, or both." };
+  const lowish = low || (r !== "" && +r < sugarRange().lo);
+  return { out: { v1: r === "" ? "" : +r, units: u === "" ? "" : +u, t1: $(pre + "w").value, low, did: lowish ? $(pre + "did").value.trim() : "", after: lowish && af !== "" ? +af : "" } };
+}
+function syncLowBox(pre) {
+  const box = $(pre + "lowbox"); if (!box) return;
+  const r = $(pre + "r").value.trim(), on = $(pre + "low").getAttribute("aria-checked") === "true";
+  box.hidden = !(on || (r !== "" && +r < sugarRange().lo));
+}
+document.addEventListener("input", ev => { const id = ev.target.id || ""; if (/^(df-|de-)r$/.test(id)) syncLowBox(id.slice(0, 3)); });
+document.addEventListener("change", ev => {   // a new time suggests a new "When", unless the person picked one themselves
+  const id = ev.target.id || "";
+  if (id === "dfw" || id === "df-w") $("df-w").dataset.picked = "1";
+  if (id === "hTime" && hMetric === "diabetes" && $("df-w") && !$("df-w").dataset.picked) { $("df-w").value = whenFor(ev.target.value); }
+});
+function diabBanner() {
+  const tk = btk(), name = (S.settings && S.settings.name) || "Brian";
+  const doses = S.health.filter(e => DIAB.has(e.metric) && e.local && isDose(dnorm(e))).sort((a, b) => b.local.localeCompare(a.local));
+  const today = doses.filter(e => e.local.startsWith(tk)), last = doses[0];
+  const lastTxt = last ? `last dose given ${last.local.startsWith(tk) ? "at" : `${last.local.startsWith(addDays(tk, -1)) ? "yesterday" : shortDay(last.local.slice(0, 10))} at`} ${fmt12(last.local.slice(11))} (${unitsTxt(dnorm(last).units)})` : "no doses logged yet";
+  const lows = S.health.filter(e => DIAB.has(e.metric) && e.local && e.local.startsWith(tk) && isLowE(dnorm(e))).length;
+  return `<div class="dbanner${today.length ? "" : " none"}"><b>${esc(name)} today: ${today.length ? `insulin ${plural(today.length, "time")}, ${unitsTxt(today.reduce((a, e) => a + dnorm(e).units, 0))}` : "no insulin logged"}${lows ? ` · ${plural(lows, "low")}` : ""}</b><span>${esc(lastTxt.charAt(0).toUpperCase() + lastTxt.slice(1))}</span></div>`;
+}
+function renderDiabetes() {
+  const tk = btk(), name = (S.settings && S.settings.name) || "Brian", r = sugarRange();
+  $("hBanner").innerHTML = diabBanner(); $("hBanner").hidden = false;
+  if (hFormMetric !== "diabetes" || !$("hDate")) {
+    hFormMetric = "diabetes"; const w = bw(), local = `${dayKey(w)} ${hmOf(w)}`;
+    $("hForm").innerHTML = `<h2>Add a reading or insulin</h2>
+      <div class="two"><div><label for="hDate">Date</label><input type="date" id="hDate" value="${dayKey(w)}" max="${tk}"></div><div><label for="hTime">Time</label><input type="time" id="hTime" value="${hmOf(w)}"></div></div>
       <p class="small">Filled in with now. Change them if it was earlier.</p>
-      ${insFields(iKind, null, "if-")}
-      <label for="if-note">Note (optional)</label><input id="if-note">
+      ${diabFields("df-", null, local)}
+      <label for="df-note">Note (optional)</label><input id="df-note">
       <div class="row-btns"><button class="pri" style="flex:1">Save</button></div>`;
   }
-  const rows = S.health.filter(e => INS[e.metric] && e.local && e.local.slice(0, 10) >= iFrom && e.local.slice(0, 10) <= iTo).sort((a, b) => b.local.localeCompare(a.local));
-  const ins = rows.filter(e => e.metric === "insulin"), lows = rows.filter(e => e.metric === "low"), units = ins.reduce((a, e) => a + (+e.v2 || 0), 0);
+  const rows = S.health.filter(e => DIAB.has(e.metric) && e.local && e.local.slice(0, 10) >= hFrom && e.local.slice(0, 10) <= hTo).sort((a, b) => b.local.localeCompare(a.local));
+  const N = rows.map(e => ({ e, n: dnorm(e) })), reads = N.filter(x => x.n.reading != null), doses = N.filter(x => isDose(x.n));
+  const units = doses.reduce((a, x) => a + x.n.units, 0), lowN = N.filter(x => isLowE(x.n)).length;
+  const hiN = reads.filter(x => !isLowE(x.n) && x.n.reading > r.hi).length, okN = reads.filter(x => !isLowE(x.n) && x.n.reading <= r.hi).length;
+  let summary = "No readings in these dates.", chart = "", shownFrom = hFrom;
+  if (reads.length) {
+    const v = reads.map(x => x.n.reading);
+    summary = `Average ${Math.round(v.reduce((a, b) => a + b, 0) / v.length)} mg/dL · lowest ${Math.min(...v)} · highest ${Math.max(...v)} · ${plural(v.length, "reading")}`;
+    const firstDay = reads.map(x => x.e.local.slice(0, 10)).sort()[0];
+    shownFrom = firstDay > addDays(hFrom, 3) ? addDays(firstDay, -1) : hFrom;
+    const pts = reads.map(x => ({ t: wallMs(x.e.local), v: [x.n.reading], label: `${shortDay(x.e.local.slice(0, 10))}, ${fmt12(x.e.local.slice(11))}: ${dText(x.n)}` }));
+    chart = chartSvg(pts, wallMs(shownFrom + " 00:00"), wallMs(addDays(hTo, 1) + " 00:00"), { width: ($("hReport").clientWidth || 600) - 32, unit: "mg/dL", names: ["Blood sugar"], tip: p => p.label, zone: r });
+  }
   const days = [...new Set(rows.map(e => e.local.slice(0, 10)))];
-  const today = S.health.filter(e => INS[e.metric] && e.local && e.local.startsWith(tk)), tIns = today.filter(e => e.metric === "insulin");
-  const name = (S.settings && S.settings.name) || "Brian", r1 = n => Math.round(n * 10) / 10;
-  $("iLog").innerHTML = `<div class="rhead"><h2>Insulin and lows</h2>
-      <label>From<input type="date" id="iFrom" value="${iFrom}" max="${iTo}"></label><label>To<input type="date" id="iTo" value="${iTo}" min="${iFrom}"></label>
-      <button class="noprint" id="iPrint">Print or share</button></div>
-    <div class="chartbox"><p>${esc(name)} today: ${tIns.length ? `insulin ${plural(tIns.length, "time")}, ${r1(tIns.reduce((a, e) => a + (+e.v2 || 0), 0))} units` : "no insulin logged"}${today.length - tIns.length ? ` · ${plural(today.length - tIns.length, "low")}` : ""}</p>
-      <p class="small" style="margin:6px 0 4px">${esc(shortDay(iFrom))} – ${esc(shortDay(iTo))} in all:</p>
-      <div class="chead"><span class="pill ins">${plural(ins.length, "insulin dose")}</span><span class="pill ins">${r1(units)} units</span><span class="pill lo">${plural(lows.length, "low")}</span></div></div>
+  $("hReport").innerHTML = `<div class="rhead"><h2>Diabetes Care report</h2>
+      <label>From<input type="date" id="hFrom" value="${hFrom}" max="${hTo}"></label><label>To<input type="date" id="hTo" value="${hTo}" min="${hFrom}"></label>
+      <button class="noprint" id="hPrint">Print or share</button></div>
+    <div class="chartbox${chartsHidden() ? " mini" : ""}"><div class="cbtop"><p>${esc(name)}: ${esc(summary)}</p>${chart ? `<button class="noprint cbtoggle" data-charts aria-expanded="${!chartsHidden()}">${chartsHidden() ? "Show chart" : "Hide chart"}</button>` : ""}</div>
+      <div class="chead"><span class="pill hi">${hiN} high</span><span class="pill ok">${okN} in range</span><span class="pill lo">${plural(lowN, "low")}</span><span class="pill ins">${plural(doses.length, "insulin dose")}</span><span class="pill ins">${unitsTxt(units)}</span>
+        <span class="small">In range: ${r.lo}–${r.hi} mg/dL</span></div>
+      ${chart}<button class="noprint linkbtn" data-hrange="sugar">Change high and low</button><span class="small">${esc(longDay(shownFrom))} – ${esc(longDay(hTo))}</span></div>
     ${days.length ? days.map(d => {
-      const list = rows.filter(e => e.local.startsWith(d)), di = list.filter(e => e.metric === "insulin"), dl = list.length - di.length;
-      return `<h3 class="iday">${d === tk ? "Today" : d === addDays(tk, -1) ? "Yesterday" : esc(longDay(d))}<span>${di.length ? `${r1(di.reduce((a, e) => a + (+e.v2 || 0), 0))} units over ${plural(di.length, "dose")}` : ""}${di.length && dl ? " · " : ""}${dl ? plural(dl, "low") : ""}</span></h3>
-        ${list.map(e => `<div class="irow"><span class="when">${esc(fmt12(e.local.slice(11)))}</span><span class="tag ${e.metric === "low" ? "lo" : "ins"}">${e.metric === "low" ? "Low" : "Insulin"}</span>
-          <span class="v">${e.metric === "low" ? `Reading ${esc(e.v1)} · ${esc(e.t1)}${e.v3 !== "" && e.v3 != null ? ` · afterwards ${esc(e.v3)}` : ""}` : `Reading ${esc(e.v1)} · <b>${esc(e.v2)} ${+e.v2 === 1 ? "unit" : "units"}</b>`}${e.note ? `<small>${esc(e.note)}</small>` : ""}</span>
-          <button class="noprint" data-iedit="${esc(e.id)}">Edit</button></div>`).join("")}`;
+      const list = N.filter(x => x.e.local.startsWith(d)), di = list.filter(x => isDose(x.n)), dl = list.filter(x => isLowE(x.n)).length;
+      return `<h3 class="iday">${d === tk ? "Today" : d === addDays(tk, -1) ? "Yesterday" : esc(longDay(d))}<span>${di.length ? `${unitsTxt(di.reduce((a, x) => a + x.n.units, 0))} of insulin over ${plural(di.length, "dose")}` : "No insulin"}${dl ? ` · ${plural(dl, "low")}` : ""}</span></h3>
+        ${list.map(({ e, n }) => `<div class="irow"><span class="when">${esc(fmt12(e.local.slice(11)))}</span><span class="tags">${isDose(n) ? `<span class="tag ins">Insulin</span>` : ""}${isLowE(n) ? `<span class="tag lo">Low</span>` : ""}</span>
+          <span class="v">${esc(dText(n))}${e.note ? `<small>${esc(e.note)}</small>` : ""}</span><button class="noprint" data-hedit="${esc(e.id)}">Edit</button></div>`).join("")}`;
     }).join("") : `<p class="empty">Nothing logged between these dates.</p>`}`;
 }
-function insulinSheet(id) {
-  const e = S.health.find(x => x.id === id); if (!e || !INS[e.metric]) return;
-  sheet.open(`<h3>Edit ${e.metric === "low" ? "low" : "insulin"}</h3>
-   <div class="two"><div><label for="ieD">Date</label><input type="date" id="ieD" value="${e.local.slice(0, 10)}" max="${btk()}"></div><div><label for="ieT">Time</label><input type="time" id="ieT" value="${e.local.slice(11)}"></div></div>
-   ${insFields(e.metric, e, "ie-")}
-   <label for="ie-note">Note (optional)</label><input id="ie-note" value="${esc(e.note || "")}">
+function diabSheet(id) {
+  const e = S.health.find(x => x.id === id); if (!e || !DIAB.has(e.metric)) return;
+  sheet.open(`<h3>Edit entry</h3>
+   <div class="two"><div><label for="deD">Date</label><input type="date" id="deD" value="${e.local.slice(0, 10)}" max="${btk()}"></div><div><label for="deT">Time</label><input type="time" id="deT" value="${e.local.slice(11)}"></div></div>
+   ${diabFields("de-", dnorm(e), e.local)}
+   <label for="de-note">Note (optional)</label><input id="de-note" value="${esc(e.note || "")}">
    <div class="acts"><button data-act="delete">Delete</button><button data-act="cancel">Cancel</button><button class="pri" data-act="save">Save</button></div>`, mode => {
     if (mode === "delete") { D.removeDoc("health", id); return toast("Entry deleted", () => D.saveDoc("health", e)); }
-    const r = readIns(e.metric, "ie-"); if (r.err) { sheet.msg(r.err); return false; }
-    const d = $("ieD").value, t = $("ieT").value; if (!d || !t) { sheet.msg("Add the date and time."); return false; }
+    const r = readDiab("de-"); if (r.err) { sheet.msg(r.err); return false; }
+    const d = $("deD").value, t = $("deT").value; if (!d || !t) { sheet.msg("Add the date and time."); return false; }
     if (d > btk()) { sheet.msg("The date can't be in the future."); return false; }
-    D.saveDoc("health", { ...e, ...r.out, note: val("ie-note"), local: `${d} ${t}`, at: atOf(d, t).toISOString(), edited: nowISO(), editedBy: me() });
+    const keep = { id: e.id, by: e.by, created: e.created || e.at };   // an edited older entry is saved in the combined form
+    D.saveDoc("health", { ...keep, metric: "sugar", ...r.out, note: val("de-note"), local: `${d} ${t}`, at: atOf(d, t).toISOString(), edited: nowISO(), editedBy: me() });
     toast("Entry updated");
   });
 }
-$("iForm").addEventListener("submit", ev => {
-  ev.preventDefault();
-  const r = readIns(iKind, "if-"); if (r.err) return toast(r.err);
-  const d = $("iDate").value, t = $("iTime").value; if (!d || !t) return toast("Add the date and time.");
-  if (d > btk()) return toast("The date can't be in the future.");
-  const e = { id: D.newId(), metric: iKind, ...r.out, note: val("if-note"), local: `${d} ${t}`, at: atOf(d, t).toISOString(), by: me() };
-  D.saveDoc("health", e);
-  if (d < iFrom) iFrom = d;
-  iFormKind = ""; renderInsulin();
-  toast(iKind === "low" ? "Low saved" : "Insulin saved", () => D.removeDoc("health", e.id));
-});
-$("t-meds").addEventListener("change", ev => {
-  const id = ev.target.id, v = ev.target.value;
-  if (id === "mPick" && v) { mDay = v; renderMeds(); }
-  if (id === "rFrom" && v) { rFrom = v > rTo ? rTo : v; renderMeds(); }
-  if (id === "rTo" && v) { rTo = v < rFrom ? rFrom : v; renderMeds(); }
-  if (id === "rMed") { rMed = v; renderMeds(); }
-});
-$("mPick").addEventListener("click", ev => { try { ev.target.showPicker(); } catch {} });
-$("iLog").addEventListener("change", ev => {
-  if (ev.target.id === "iFrom" && ev.target.value) iFrom = ev.target.value > iTo ? iTo : ev.target.value;
-  if (ev.target.id === "iTo" && ev.target.value) iTo = ev.target.value < iFrom ? iFrom : ev.target.value;
-  renderInsulin();
-});
+const mdef = m => METRICS[m];
 function healthSheet(id) {
-  const e = S.health.find(x => x.id === id); if (!e) return; if (INS[e.metric]) return insulinSheet(id); const def = METRICS[e.metric];
+  const e = S.health.find(x => x.id === id); if (!e) return; if (DIAB.has(e.metric)) return diabSheet(id); const def = METRICS[e.metric];
   sheet.open(`<h3>Edit ${def.label.toLowerCase()}</h3>
    <div class="two"><div><label for="heD">Date</label><input type="date" id="heD" value="${e.local.slice(0, 10)}" max="${btk()}"></div><div><label for="heT">Time</label><input type="time" id="heT" value="${e.local.slice(11)}"></div></div>
    ${def.fields.map(f => fieldHtml(f, e, "he-")).join("")}
@@ -741,6 +771,15 @@ function healthSheet(id) {
 }
 $("hForm").addEventListener("submit", ev => {
   ev.preventDefault();
+  if (hMetric === "diabetes") {
+    const r = readDiab("df-"); if (r.err) return toast(r.err);
+    const d = $("hDate").value, t = $("hTime").value; if (!d || !t) return toast("Add the date and time.");
+    if (d > btk()) return toast("The date can't be in the future.");
+    const e = { id: D.newId(), metric: "sugar", ...r.out, note: val("df-note"), local: `${d} ${t}`, at: atOf(d, t).toISOString(), by: me() };
+    D.saveDoc("health", e); if (d < hFrom) hFrom = d;
+    hFormMetric = ""; renderHealth();
+    return toast(isDose(dnorm(e)) ? "Insulin saved" : isLowE(dnorm(e)) ? "Low saved" : "Reading saved", () => D.removeDoc("health", e.id));
+  }
   const def = METRICS[hMetric], r = readFields(def, "hf-");
   if (r.err) return toast(r.err);
   const d = $("hDate").value, t = $("hTime").value; if (!d || !t) return toast("Add the date and time.");
@@ -1114,10 +1153,8 @@ document.addEventListener("click", async ev => {
   if (d.stock) return stockSheet(d.stock);
   if (d.metric) { hMetric = d.metric; return renderHealth(); }
   if (d.hrange) return rangeSheet(d.hrange);
-  if (d.ikind) { iKind = d.ikind; return renderInsulin(); }
-  if (d.iedit) return insulinSheet(d.iedit);
+  if (d.lowtog) { const sw = $(d.lowtog + "low"); sw.setAttribute("aria-checked", sw.getAttribute("aria-checked") !== "true"); syncLowBox(d.lowtog); return; }
   if (d.lowdid) { const box = $(d.into); if (box) { box.value = box.value && !box.value.split(", ").includes(d.lowdid) ? `${box.value}, ${d.lowdid}` : d.lowdid; box.focus(); } return; }
-  if (b.id === "iPrint") { document.body.classList.add("printing"); setTimeout(() => { window.print(); document.body.classList.remove("printing"); }, 50); return; }
   if (b.matches("[data-charts]")) { const h = !chartsHidden(); S.settings = { ...(S.settings || {}), hideCharts: h }; renderHealthReport(); saveSettings({ hideCharts: h }); return; }
   if (b.id === "hPrint") { document.body.classList.add("printing"); setTimeout(() => { window.print(); document.body.classList.remove("printing"); }, 50); return; }
   if (d.hedit) return healthSheet(d.hedit);
