@@ -305,6 +305,8 @@ body.printing .chartbox.mini svg.chart{display:block}
 #tForm{flex-wrap:wrap}#tForm #tText{flex:1 1 100%}#tForm select{flex:1 1 140px}
 .lkslot{border:2px solid var(--line);border-radius:12px;padding:6px 12px 10px;margin:8px 0}.lkslot legend{font-weight:700;padding:0 4px}
 .lkslot label{display:flex;align-items:center;gap:10px;font-weight:400;margin:6px 0}.lkslot label.taken{color:var(--soft)}.lkslot small{color:var(--soft)}
+.note .nwhen{font-weight:700;font-size:15px;margin-top:6px}
+#nWhenHint.fromphoto{color:var(--due);font-weight:700}
 /* printing a health report */
 @media print{
   body.printing #app>*:not(main),body.printing main>.tab:not(.on),body.printing #hMetrics,body.printing #hForm,body.printing #iForm,body.printing .noprint,body.printing .toast{display:none!important}

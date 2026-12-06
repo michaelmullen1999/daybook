@@ -141,6 +141,8 @@
   <div class="split nsplit">
     <form class="panel" id="nForm" autocomplete="off">
       <h2>Add a note</h2>
+      <div class="two"><div><label for="nDate">Date</label><input type="date" id="nDate"></div><div><label for="nTime">Time</label><input type="time" id="nTime"></div></div>
+      <p class="small" id="nWhenHint">Filled in with now. Change them if it was earlier.</p>
       <label class="sr" for="nText">Note</label><textarea id="nText" rows="5" placeholder="Write a note, or add a photo of a letter, label or prescription and Daybook will type out the words."></textarea>
       <div class="nphotos" id="nPending"></div>
       <p class="small" id="nOcr" aria-live="polite"></p>

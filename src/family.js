@@ -1136,17 +1136,23 @@ $("sForm").addEventListener("submit", ev => {
 let nPending = [], nSearch = "", nShowDone = false;
 const photoOf = id => S.photos.find(p => p.id === id);
 const safeImg = d => (typeof d === "string" && d.startsWith("data:image/")) ? d : "";
-const noteSort = (a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updated || b.created || "").localeCompare(a.updated || a.created || "");
+// pinned on top, then newest by the note's own date and time; on the same date (and with no time to tell them apart), by when they were saved
+const noteSort = (a, b) => { const x = noteWhen(a), y = noteWhen(b);
+  return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || y.day.localeCompare(x.day) || (x.hm && y.hm ? y.hm.localeCompare(x.hm) : 0) || (b.created || "").localeCompare(a.created || ""); };
+const noteDateWords = n => { const w = noteWhen(n); if (!w.day) return ""; const [y, m, d] = w.day.split("-").map(Number);
+  return [w.day, `${m}/${d}`, `${m}/${d}/${String(y).slice(2)}`, `${m}/${d}/${y}`, shortDay(w.day), longDay(w.day), `${MON3[m - 1]} ${d}`, `${d} ${MON3[m - 1]}`].join(" ").toLowerCase(); };
 function noteCard(n) {
   const ph = (n.photos || []).map(photoOf).filter(Boolean);
   return `<div class="note ${n.pinned ? "pinned" : ""}">
     ${n.text ? `<div class="tx">${esc(n.text)}</div>` : ""}
     ${ph.length ? `<div class="thumbs">${ph.map(p => `<button data-photo="${esc(p.id)}" aria-label="Open photo"><img alt="" src="${safeImg(p.data)}"></button>`).join("")}</div>` : ""}
-    <div class="meta">${n.pinned ? "Pinned · " : ""}${esc(n.by || "")}${(n.updated || n.created) ? ` · ${esc(ago(Date.now() - new Date(n.updated || n.created)))}` : ""}</div>
+    <div class="nwhen">${esc(noteWhenText(n))}</div>
+    <div class="meta">${n.pinned ? "Pinned · " : ""}${n.by ? "Saved by " : ""}${esc(n.by || "")}${(n.updated || n.created) ? ` · ${esc(ago(Date.now() - new Date(n.updated || n.created)))}` : ""}</div>
     <div class="acts">${n.done ? `<button data-nundo="${esc(n.id)}">Put back</button>` : `<button data-npin="${esc(n.id)}">${n.pinned ? "Unpin" : "Pin"}</button><button data-ndone="${esc(n.id)}">Done</button>`}<button data-nedit="${esc(n.id)}">Edit</button></div></div>`;
 }
 function renderNotes() {
-  const q = nSearch.trim().toLowerCase(), match = n => !q || (n.text || "").toLowerCase().includes(q);
+  if (!$("nDate").value) resetNoteWhen();
+  const q = nSearch.trim().toLowerCase(), match = n => !q || (n.text || "").toLowerCase().includes(q) || noteDateWords(n).includes(q);
   const open = S.notes.filter(n => !n.done && match(n)).sort(noteSort), done = S.notes.filter(n => n.done && match(n)).sort(noteSort);
   $("nCount").textContent = S.notes.filter(n => !n.done).length ? `${S.notes.filter(n => !n.done).length} open` : "";
   $("nList").innerHTML = open.length ? open.map(noteCard).join("") : `<p class="empty">${q ? "No notes match that." : "No notes yet."}</p>`;
@@ -1176,6 +1182,35 @@ async function readText(source, onStep) {
   return (r.data && r.data.text || "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 const ocrMsg = m => { const p = m && typeof m.progress === "number" ? Math.round(m.progress * 100) : null; return m && m.status === "recognizing text" ? `Reading the words… ${p ?? 0}%` : "Getting ready to read the words (only slow the first time)…"; };
+// When a note happened: its own date (and time, which can be blank). Older notes use when they were saved.
+const noteWhen = n => n.when ? { day: n.when, hm: n.whenTime || "" } : n.created ? { day: localOf(n.created).day, hm: localOf(n.created).hm } : { day: "", hm: "" };
+const noteWhenText = n => { const w = noteWhen(n); return w.day ? `${shortDay(w.day)}${w.hm ? `, ${fmt12(w.hm)}` : ""}` : ""; };
+// Finds when a message or letter was written or sent, in the words read from a photo. Only dates that are really there
+// (with a year), never in the future; prefers one with a time beside it, or on a "sent / date / from" line, near the top.
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+function findNoteDate(text) {
+  const lines = String(text || "").split(/\n/), tk = btk(), out = [];
+  const ok = (y, m, d) => { if (y < 100) y += 2000; const k = `${y}-${pad(m)}-${pad(d)}`, dt = new Date(Date.UTC(y, m - 1, d)); return (m >= 1 && m <= 12 && d >= 1 && dt.getUTCDate() === d && y >= 2000 && k <= tk) ? k : null; };
+  const timeIn = s => { let m = s.match(/\b(\d{1,2}):(\d{2})\s*([ap])\.?\s*m\.?/i); if (m) { let h = +m[1] % 12; if (/p/i.test(m[3])) h += 12; if (+m[2] < 60 && +m[1] <= 12) return `${pad(h)}:${m[2]}`; }
+    m = s.match(/\b(\d{1,2})\s*([ap])\.?\s*m\.?\b/i); if (m && +m[1] >= 1 && +m[1] <= 12) { let h = +m[1] % 12; if (/p/i.test(m[2])) h += 12; return `${pad(h)}:00`; }
+    m = s.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/); return m ? `${pad(+m[1])}:${m[2]}` : ""; };
+  lines.forEach((line, i) => {
+    const found = [];
+    for (const m of line.matchAll(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2}|\d{4})\b/g)) { const k = ok(+m[3], +m[1], +m[2]); if (k) found.push(k); }   // US: 12/3/26
+    for (const m of line.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) { const k = ok(+m[1], +m[2], +m[3]); if (k) found.push(k); }
+    for (const m of line.matchAll(/\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/g)) { const mi = MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()); if (mi >= 0) { const k = ok(+m[3], mi + 1, +m[2]); if (k) found.push(k); } }   // Dec 3, 2026
+    for (const m of line.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})\b/g)) { const mi = MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()); if (mi >= 0) { const k = ok(+m[3], mi + 1, +m[1]); if (k) found.push(k); } }   // 3 December 2026
+    found.forEach(day => { const hm = timeIn(line) || (lines[i + 1] && !/\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2}/.test(lines[i + 1]) ? (lines[i + 1].match(/^\s*(at\s+)?\d{1,2}(:\d{2})?\s*[ap]\.?m/i) ? timeIn(lines[i + 1]) : "") : "");
+      out.push({ day, hm, score: (hm ? 2 : 0) + (/\b(sent|date|from|wrote|received|message)\b/i.test(line) ? 1 : 0), i }); });
+  });
+  out.sort((a, b) => b.score - a.score || a.i - b.i);
+  return out[0] || null;
+}
+function setNoteWhen(day, hm, how) {
+  $("nDate").value = day; $("nTime").value = hm;
+  $("nWhenHint").textContent = how === "photo" ? (hm ? "Filled in from the photo. Check it." : "Date filled in from the photo, which shows no time. Check it.") : "Filled in with now. Change them if it was earlier.";
+  $("nWhenHint").classList.toggle("fromphoto", how === "photo");
+}
 $("nFile").addEventListener("change", async ev => {
   const files = [...ev.target.files].slice(0, 4); ev.target.value = "";
   for (const f of files) {
@@ -1184,7 +1219,11 @@ $("nFile").addEventListener("change", async ev => {
     $("nOcr").textContent = ocrMsg(null);
     try {
       const text = await readText(drawScaled(img.im, 2200), m => { $("nOcr").textContent = ocrMsg(m); });
-      if (text) { const t = $("nText"); t.value = (t.value.trim() ? t.value.trim() + "\n\n" : "") + text; $("nOcr").textContent = "Words from the photo are in the note. Check them, then save."; }
+      if (text) {
+        const t = $("nText"); t.value = (t.value.trim() ? t.value.trim() + "\n\n" : "") + text; $("nOcr").textContent = "Words from the photo are in the note. Check them, then save.";
+        const when = findNoteDate(text);   // the date and time the message was written, if the photo shows one
+        if (when && !$("nDate").dataset.touched && !$("nWhenHint").classList.contains("fromphoto")) setNoteWhen(when.day, when.hm, "photo");
+      }
       else $("nOcr").textContent = "No words found in that photo. The photo is still added.";
     } catch (e) { console.error(e); $("nOcr").textContent = "Couldn't read the words this time. The photo is still added."; }
     img.done();
@@ -1194,20 +1233,26 @@ $("nForm").addEventListener("submit", ev => {
   ev.preventDefault(); const text = $("nText").value.trim();
   if (!text && !nPending.length) return toast("The note is empty.");
   const id = D.newId(), ids = nPending.map(data => { const pid = D.newId(); D.saveDoc("photos", { id: pid, noteId: id, data, by: me(), created: nowISO() }); return pid; });
-  saveNote({ id, text, photos: ids, pinned: $("nPin").checked, done: false, by: me(), created: nowISO() });
-  $("nText").value = ""; $("nPin").checked = false; nPending = []; $("nOcr").textContent = ""; renderNotes(); toast("Note saved");
+  const day = $("nDate").value || btk(); if (day > btk()) return toast("The note's date can't be in the future.");
+  saveNote({ id, text, photos: ids, pinned: $("nPin").checked, done: false, by: me(), created: nowISO(), when: day, whenTime: $("nTime").value || "" });
+  $("nText").value = ""; $("nPin").checked = false; nPending = []; $("nOcr").textContent = ""; resetNoteWhen(); renderNotes(); toast("Note saved");
 });
 $("nSearch").addEventListener("input", ev => { nSearch = ev.target.value; renderNotes(); });
+function resetNoteWhen() { const w = bw(); delete $("nDate").dataset.touched; setNoteWhen(dayKey(w), hmOf(w), "now"); $("nDate").max = btk(); }
+["nDate", "nTime"].forEach(id => $(id).addEventListener("input", () => { $("nDate").dataset.touched = "1"; }));
 function noteSheet(id) {
   const n = S.notes.find(x => x.id === id); if (!n) return;
   sheet.open(`<h3>Edit note</h3>
+   <div class="two"><div><label for="neD">Date</label><input type="date" id="neD" value="${noteWhen(n).day}" max="${btk()}"></div><div><label for="neH">Time (can be blank)</label><input type="time" id="neH" value="${noteWhen(n).hm}"></div></div>
    <label for="neT">Note</label><textarea id="neT" rows="8">${esc(n.text || "")}</textarea>
    ${(n.photos || []).length ? `<p class="hint">${plural(n.photos.length, "photo")}. Tap a photo on the note to see it, read its words, or remove it.</p>` : ""}
    <label style="display:flex;align-items:center;gap:10px;font-weight:700;margin-top:12px"><input type="checkbox" id="neP" ${n.pinned ? "checked" : ""}> Pin to the top</label>
    <div class="acts"><button data-act="delete">Delete</button><button data-act="cancel">Cancel</button><button class="pri" data-act="save">Save</button></div>`, mode => {
     if (mode === "delete") { (n.photos || []).forEach(pid => D.removeDoc("photos", pid)); D.removeDoc("notes", id); return toast("Note deleted"); }
     if (!val("neT") && !(n.photos || []).length) { sheet.msg("The note is empty."); return false; }
-    saveNote({ ...n, text: $("neT").value.trim(), pinned: $("neP").checked }); toast("Note saved");
+    const day = $("neD").value; if (!day) { sheet.msg("Add the note's date."); return false; }
+    if (day > btk()) { sheet.msg("The date can't be in the future."); return false; }
+    saveNote({ ...n, text: $("neT").value.trim(), pinned: $("neP").checked, when: day, whenTime: $("neH").value || "" }); toast("Note saved");
   });
 }
 function photoSheet(pid) {
