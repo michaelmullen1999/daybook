@@ -58,6 +58,9 @@ aside h2{margin-top:18px}aside h2:first-child,aside>div:first-child+h2{margin-to
 .alertbox .lbl{font-weight:700;font-size:15px;white-space:nowrap}
 .alertbox .txt{font-size:14px;font-weight:700;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft)}
 .alertbox.on .txt{color:var(--miss)}
+.alertbox.msgbox{margin-left:0}.alertbox .lbl,.alertbox .switch,.alertbox button.ed{flex:none}.alertbox .txt{flex:1 1 auto;min-width:0}.msgbox .txt{text-transform:none}
+@media(min-width:900px){.alertbox{max-width:440px;flex:0 1 auto}}.msgbox.on{border-color:#d4a800;background:color-mix(in srgb,#ffde59 22%,var(--bg))}.msgbox.on .txt{color:var(--ink)}
+.tvmsg{background:#ffde59;color:#000;font-weight:700;padding:6px 10px;margin:0 0 8px}
 .alertbox button.ed{min-height:44px;padding:0 14px}
 .switch{flex:none;width:58px;height:34px;min-height:0;padding:0;border:0;border-radius:999px;background:var(--none);position:relative}
 .switch::after{content:"";position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .15s}

@@ -103,6 +103,30 @@ function renderHeader() {
     <button class="switch" role="switch" aria-checked="${a.on}" aria-label="Show the alert on the TV" data-alert-toggle="1"></button>
     <span class="txt">${a.text ? esc(a.text) : "No alert written"}</span>
     <button class="ed" data-alert-edit="1">${a.text ? "Edit" : "Write one"}</button>`;
+  const m = msgState(), mb = $("msgBox");
+  mb.classList.toggle("on", m.on);
+  mb.innerHTML = `<span class="lbl" data-state="${m.on ? "On" : "Off"}">TV message</span>
+    <button class="switch" role="switch" aria-checked="${m.on}" aria-label="Show the message on the TV" data-msg-toggle="1"></button>
+    <span class="txt">${m.text ? esc(`${m.from ? m.from + ": " : ""}${m.text}`) : "No message written"}</span>
+    <button class="ed" data-msg-edit="1">${m.text ? "Edit" : "Write one"}</button>`;
+}
+// the TV's message (shown as a yellow line above the schedule), separate from the full-screen alert
+function msgState() { const m = S.settings && S.settings.tvMessage; return m && m.text && m.text.trim() ? { text: m.text.trim(), on: !!m.on, from: m.from || "" } : { text: "", on: false, from: "" }; }
+function msgSheet() {
+  const m = msgState(), first = (me() || "").split(" ")[0];
+  sheet.open(`<h3>Message on the TV</h3>
+   <p class="hint">While it's on, the TV shows a yellow line above the schedule: “Message from ${esc(m.from || first)}: …”. The schedule and to-do stay on screen. If the alert is on too, the alert shows instead.</p>
+   <label for="msT">Message</label><textarea id="msT" rows="3" maxlength="160" placeholder="I am on a walk, back at 11:30 am. Call if you need me 503-555-0100">${esc(m.text)}</textarea>
+   <label for="msF">Who it's from</label><input id="msF" value="${esc(m.from || first)}" placeholder="Deborah">
+   <label style="display:flex;align-items:center;gap:10px;font-weight:700;margin-top:14px"><input type="checkbox" id="msOn" ${m.on || !m.text ? "checked" : ""}> Show it on the TV now</label>
+   <div class="acts">${m.text ? `<button data-act="delete">Clear it</button>` : ""}<button data-act="cancel">Cancel</button><button class="pri" data-act="save">Save</button></div>`, mode => {
+    if (mode === "delete") { saveSettings({ tvMessage: null }); return toast("Message cleared"); }
+    if (!val("msT")) { sheet.msg("Type the message."); return false; }
+    if (!val("msF")) { sheet.msg("Say who it's from."); return false; }
+    const on = $("msOn").checked;
+    saveSettings({ tvMessage: { text: val("msT"), from: val("msF"), on, by: me(), at: nowISO() } });
+    toast(on ? "Message is on the TV" : "Message saved. It's switched off.");
+  });
 }
 function setAlert(patch) { const a = alertState(); saveSettings({ tvAlert: { text: a.text, on: a.on, ...patch, by: me(), at: nowISO() } }); }
 function alertSheet() {
@@ -183,7 +207,8 @@ function renderCalTv(tk) {
   const w = bw(), nm = w.h * 60 + w.mi, mm = hm => { const [h, m] = hm.split(":").map(Number); return h * 60 + m; };
   const list = eventsOn(tk).filter(e => onTv(e.key)).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
   const hidden = eventsOn(tk).length - list.length;
-  $("calTv").innerHTML = `<p class="h">Schedule:</p>${list.length ? list.map(e => {
+  const tm = msgState();
+  $("calTv").innerHTML = `${tm.on ? `<p class="tvmsg">${esc(tm.from ? `Message from ${tm.from}: ` : "Message: ")}${esc(tm.text)}</p>` : ""}<p class="h">Schedule:</p>${list.length ? list.map(e => {
     const past = e.time && (e.endTime ? mm(e.endTime) <= nm : mm(e.time) + 60 <= nm);
     // the same line as the TV: "DW - Title from 12-1:30 p.m."
     const span = (a, b) => { if (!b) return usTime(a); const x = usTime(a), y = usTime(b); return `${x.slice(-4) === y.slice(-4) ? x.slice(0, -5) : x}-${y}`; };
@@ -1376,6 +1401,8 @@ document.addEventListener("click", async ev => {
   if (d.tab) return goTab(d.tab);
   if (d.alertToggle) { const a = alertState(); if (!a.text) return alertSheet(); setAlert({ on: !a.on }); return toast(!a.on ? "Alert is on the TV" : "Alert is off the TV"); }
   if (d.alertEdit) return alertSheet();
+  if (d.msgToggle) { const m = msgState(); if (!m.text) return msgSheet(); saveSettings({ tvMessage: { ...(S.settings.tvMessage || {}), on: !m.on, by: me(), at: nowISO() } }); return toast(!m.on ? "Message is on the TV" : "Message is off the TV"); }
+  if (d.msgEdit) return msgSheet();
   if (d.tvtheme) { saveSettings({ tvTheme: d.tvtheme }); return toast(d.tvtheme === "light" ? "TV set to light" : d.tvtheme === "dark" ? "TV set to dark" : "TV goes dark in the evening"); }
   if (d.day) { calSel = d.day; calY = +d.day.slice(0, 4); calM = +d.day.slice(5, 7); return renderCalendar(); }
   if (b.id === "calPrev" || b.id === "calNext") { calM += b.id === "calNext" ? 1 : -1; if (calM < 1) { calM = 12; calY--; } if (calM > 12) { calM = 1; calY++; } calSel = `${calY}-${pad(calM)}-01`; return renderCalendar(); }

@@ -100,6 +100,8 @@ function usTime(hm, keepZero) {
 
 /* ---------- the screen ---------- */
 // Deborah switches the alert on and off in her app (older alerts had an end date instead)
+// a message from the family, shown as a yellow line above the schedule (the TV's third state, between normal and alert)
+const messageOn = () => { const m = S.settings && S.settings.tvMessage; return m && m.on && m.text && m.text.trim() ? { text: m.text.trim(), from: (m.from || "").trim() } : null; };
 const alertOn = tk => { const a = S.settings && S.settings.tvAlert; if (!a || !a.text || !a.text.trim()) return ""; const on = a.on !== undefined ? !!a.on : (!a.until || tk <= a.until); return on ? a.text.trim() : ""; };
 // Today's appointments: copied from Deborah's Apple Calendar, plus any left in Daybook's own list. Tagged BG / DW / BG & DW in her app.
 const tagKey = uid => String(uid).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 300);
@@ -148,7 +150,8 @@ function render() {
     const doneToday = t => t.repeat ? doneOn(t, tk) : (t.done && t.doneAt && dayKey(wall(TZ, new Date(t.doneAt))) === tk);
     const top = topTask(tk), open = top ? [top] : [];
     const done = S.todos.filter(t => t.who !== "DW").filter(doneToday).sort((a, b) => (a.doneAt || a.lastDone || "").localeCompare(b.doneAt || b.lastDone || ""));
-    body = `<div class="boxes">
+    const msg = messageOn();
+    body = `${msg ? `<div class="msg"><p id="msgText">${msg.from ? `Message from ${esc(msg.from)}: ` : "Message: "}${esc(msg.text)}</p></div>` : ""}<div class="boxes">
       <div class="box"><h2>Schedule:</h2><div class="list" data-fit>${appts.join("") || `<p class="none">Nothing on the schedule today.</p>`}</div></div>
       <div class="box"><h2>To Do:</h2><div class="list" data-fit>${open.map(t => `<p class="td"><span class="cb"></span>${esc(t.text)}</p>`).join("") || `<p class="none">Nothing to do today.</p>`}</div>
         ${done.length ? `<div class="donebox"><h3>Completed:</h3>${done.slice(0, 5).map(t => `<p>✓ ${esc(t.text)}</p>`).join("")}${done.length > 5 ? `<p>+ ${done.length - 5} more</p>` : ""}</div>` : ""}</div>
@@ -161,10 +164,13 @@ function render() {
       return `<div class="wd${k < tk ? " past" : ""}${k === tk ? " today" : ""}"><div class="wh"><b>${DAYS[weekdayOf(k)]}</b><span>${rel}${MON3[mo - 1]} ${d}</span></div><div class="wb">${fc}</div>
         ${k < tk ? `<svg class="x" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0L100 100M100 0L0 100" vector-effect="non-scaling-stroke"/></svg>` : ""}</div>`; }).join("")}</div>`;
   }
-  stage.innerHTML = `<div class="screen">${header}${body}<p class="love">Levi made this with love</p></div>${offline ? `<div class="status">Offline: showing the last saved info</div>` : ""}`;
+  stage.innerHTML = `<div class="screen${!alert && messageOn() ? " withmsg" : ""}">${header}${body}<p class="love">Levi made this with love</p></div>${offline ? `<div class="status">Offline: showing the last saved info</div>` : ""}`;
   // make the alert as big as fits
   const at = document.getElementById("alertText");
   if (at) { let f = 150; at.style.fontSize = f + "px"; while (f > 40 && (at.scrollHeight > at.parentElement.clientHeight || at.scrollWidth > at.parentElement.clientWidth)) { f -= 4; at.style.fontSize = f + "px"; } }
+  // the message: as big as fits on its line (two lines if it must)
+  const mt = document.getElementById("msgText");
+  if (mt) { let f = 38; mt.style.fontSize = f + "px"; while (f > 22 && mt.scrollHeight > mt.parentElement.clientHeight - 16) { f -= 2; mt.style.fontSize = f + "px"; } }
   // if a list is too long for its box, hide the extra lines and say how many more
   stage.querySelectorAll("[data-fit]").forEach(list => {
     const items = [...list.children]; let hidden = 0;
