@@ -107,7 +107,7 @@ const tagDoc = key => S.calTags.find(x => x.id === key);
 const tagOf = key => { const t = tagDoc(key); return t && t.who ? t.who : ""; };
 const onTv = key => { const t = tagDoc(key); return !(t && t.tv === false); };   // Deborah can keep an appointment off the TV
 function todaysEvents(tk) {
-  const apple = S.calEvents.filter(e => e.date === tk).map(e => ({ key: tagKey(e.uid || e.id), title: e.title || "", time: e.allDay ? "" : (e.time || ""), endTime: e.allDay ? "" : (e.endTime || ""), where: (e.location || "").split("\n")[0] }));
+  const apple = S.calEvents.filter(e => e.date === tk).map(e => ({ key: tagKey(e.uid || e.id), title: e.title || "", time: e.allDay ? "" : (e.time || ""), endTime: e.allDay ? "" : (e.endTime || "") }));
   const own = S.appts.filter(a => occurrences(a.date, a.repeat, tk, tk).length).map(a => ({ key: "appt_" + a.id, title: a.title, time: a.time || "", endTime: "", where: a.where || "" }));
   return apple.concat(own).filter(e => onTv(e.key)).map(e => ({ ...e, who: tagOf(e.key) })).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
 }

@@ -160,8 +160,7 @@ function renderCalendar() {
     return `<div class="ev" style="border-left-color:var(--${c})">
       <div class="tm">${esc(timeRange(e.time, e.endTime))}</div>
       <div><div class="t">${esc(e.title)}</div>
-        ${e.location ? `<div class="s">${esc(e.location)} · <a href="https://www.google.com/maps/dir/?api=1&amp;destination=${encodeURIComponent(e.location.replace(/\n/g, ", "))}" target="_blank" rel="noopener"><b>Directions</b></a></div>` : ""}
-        ${e.notes ? `<div class="s">${esc(e.notes.slice(0, 400))}</div>` : ""}${e.cal && calList(S.priv || {}).length > 1 ? `<div class="s calfrom">From ${esc(e.cal)}</div>` : ""}</div>
+        </div>
       <div class="tags"><small>${e.who ? "Who" : "Tag who it's for"}</small><div class="tagbtns">${TAGS.map(([w, cl]) => `<button class="${cl}" aria-pressed="${e.who === w}" data-tag="${esc(e.key)}" data-who="${w}" aria-label="${w === "BG" ? "Brian" : w === "DW" ? "Deborah" : "Both"}">${esc(w)}</button>`).join("")}</div>
         <span class="tvsw"><small>Show on TV</small><button class="switch green" role="switch" aria-checked="${onTv(e.key)}" aria-label="Show ${esc(e.title)} on the TV" data-tvshow="${esc(e.key)}"></button></span></div>
     </div>`;
