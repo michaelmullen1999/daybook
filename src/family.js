@@ -433,8 +433,7 @@ function taskSkipSheet(id) {
   skipSheet({ title: `Skip: ${t.text}`, unit: "day", choices: days.map(d => ({ d, label: `${d === btk() ? "Today" : d === addDays(btk(), 1) ? "Tomorrow" : DAYS[weekdayOf(d)]} (${shortDay(d)})` })), onSave: pick => {
     const cur = S.todos.find(x => x.id === id) || t, sk = { ...(cur.skipped || {}) };
     pick.forEach(c => { sk[c.d] = { note: c.note, by: me(), at: nowISO() }; });
-    const keep = Object.fromEntries(Object.entries(sk).filter(([d]) => d >= addDays(btk(), -60)));
-    D.saveTodo({ ...cur, start: startOf(cur), skipped: keep });
+    D.saveTodo({ ...cur, start: startOf(cur), skipped: sk });   // every skip and its reason is kept, for years
     if (cur.link && cur.link.kind === "meds") setTimeout(() => linkedSkipPrompt(cur, pick.map(c => c.d)), 300);
     toast(pick.length === 1 ? "Skipped" : `Skipped ${pick.length} days`, () => { const c2 = S.todos.find(x => x.id === id); if (c2) { const s2 = { ...(c2.skipped || {}) }; pick.forEach(c => delete s2[c.d]); D.saveTodo({ ...c2, skipped: s2 }); } });
   } });
@@ -899,7 +898,7 @@ function doneTask(id, k) {
   if (t.link) return linkedTick(t, k);
   if (t.repeat) {
     const was = Array.isArray(t.doneDays) ? t.doneDays : (t.lastDone ? [localOf(t.lastDone).day] : []);
-    const days = [...new Set([...was, k])].sort().slice(-90);
+    const days = [...new Set([...was, k])].sort();   // the whole history is kept
     D.saveTodo({ ...t, start: startOf(t), doneDays: days, lastDone: k === btk() ? nowISO() : (t.lastDone || null) });
     toast("Done for " + (k === btk() ? "today" : longDay(k)), () => undoTask(id, k));
   } else {
@@ -941,12 +940,12 @@ const isDoneOn = (t, k) => t.repeat ? doneOn(t, k) : !!t.done;
 function withDone(t, k, on) {   // the task with day k ticked or unticked
   if (t.repeat) {
     const was = Array.isArray(t.doneDays) ? t.doneDays : (t.lastDone ? [localOf(t.lastDone).day] : []);
-    const days = on ? [...new Set([...was, k])].sort().slice(-90) : was.filter(d => d !== k);
+    const days = on ? [...new Set([...was, k])].sort() : was.filter(d => d !== k);
     return { ...t, start: startOf(t), doneDays: days, ...(on && k === btk() ? { lastDone: nowISO() } : {}) };
   }
   return { ...t, done: on, doneAt: on ? nowISO() : null };
 }
-const withAuto = (t, k, v) => { const a = { ...(t.linkAuto || {}) }; if (v) a[k] = v; else delete a[k]; return { ...t, linkAuto: Object.fromEntries(Object.entries(a).filter(([d]) => d >= addDays(btk(), -60))) }; };
+const withAuto = (t, k, v) => { const a = { ...(t.linkAuto || {}) }; if (v) a[k] = v; else delete a[k]; return { ...t, linkAuto: a }; };
 function linkDays(t) {   // the days to check: from when it was linked (at most 14 days back) to today, on days the task is due
   const tk = btk(), from = [t.link.since || tk, addDays(tk, -14)].sort()[1], out = [];
   if (t.repeat) { for (let k = from; k <= tk; k = addDays(k, 1)) if (taskOn(t, k)) out.push(k); }
