@@ -229,7 +229,7 @@ const medSort = (a, b) => (a.name || "").trim().localeCompare((b.name || "").tri
 /* Medications has three views: the day-by-day Log, the List & inventory, and Reports. */
 let mDay = "", mView = "log";
 // medLogs are watched live for the last 60 days; older days are fetched when someone looks at them
-const medWin = () => addDays(btk(), -59), oldLogs = {}, oldBusy = {};
+const medWin = () => addDays(btk(), -29), oldLogs = {}, oldBusy = {};   // matches the 31 days data.js watches
 function logsBetween(from, to) {   // returns the logs, or null while older ones are being fetched (it re-renders when they arrive)
   const live = S.medLogs.filter(l => l.date >= from && l.date <= to), w = medWin();
   if (from >= w) return live;

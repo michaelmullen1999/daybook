@@ -42,8 +42,8 @@ export function watch(name, cb, onError) {
     const since = new Date(Date.now() - 45 * 864e5).toISOString();
     q = query(collection(db, "logs"), where("at", ">=", since), orderBy("at", "desc"));
   } else if (name === "medLogs") {
-    // the last 60 days of medicine ticks (doc ids are date_med_slot)
-    const since = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+    // the last 31 days of medicine ticks (doc ids are date_med_slot); older days are fetched when someone looks at them
+    const since = new Date(Date.now() - 31 * 864e5).toISOString().slice(0, 10);
     q = query(collection(db, "medLogs"), where("date", ">=", since));
   } else {
     q = collection(db, name);
