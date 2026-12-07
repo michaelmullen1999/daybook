@@ -50,7 +50,7 @@ function showNotAllowed() {
     <div class="row-btns"><button id="gOut">Use a different Google account</button></div>`);
   $("gOut").addEventListener("click", () => D.signOut());
 }
-const NAMES = { settings: "settings", private: "priv", appts: "appts", calEvents: "calEvents", calTags: "calTags", todos: "todos", meds: "meds", medLogs: "medLogs", health: "health", shopping: "shopping", notes: "notes", photos: "photos", family: "family", devices: "devices" };
+const NAMES = { settings: "settings", private: "priv", appts: "appts", calEvents: "calEvents", calTags: "calTags", todos: "todos", meds: "meds", medLogs: "medLogs", health: "health", shopping: "shopping", notes: "notes", family: "family", devices: "devices" };
 D.onUser(u => {
   user = u; unsubs.splice(0).forEach(f => f()); started = false;
   if (!u || u.isAnonymous) return showSignIn();
@@ -1158,7 +1158,18 @@ $("sForm").addEventListener("submit", ev => {
 /* ---------- notes, with photos whose words are typed out on the device ---------- */
 // Old notes (from before the redesign) use the same fields: text, photos (ids in the photos collection), pinned, done.
 let nPending = [], nSearch = "", nShowDone = false;
-const photoOf = id => S.photos.find(p => p.id === id);
+// Photos aren't downloaded when the app opens (they're the biggest thing in Daybook): each one is fetched the first
+// time a note showing it is on screen, and kept here.
+const photoOf = id => (S.photos || []).find(p => p.id === id);
+const photoBusy = new Set();
+function wantPhotos(ids) {
+  const need = ids.filter(id => !photoOf(id) && !photoBusy.has(id)); if (!need.length) return;
+  need.forEach(id => photoBusy.add(id));
+  Promise.all(need.map(id => D.getPhoto(id).catch(() => null))).then(list => {
+    S.photos = [...(S.photos || []), ...list.filter(Boolean)];
+    need.forEach(id => photoBusy.delete(id)); if (tab === "notes") renderNotes();
+  });
+}
 const safeImg = d => (typeof d === "string" && d.startsWith("data:image/")) ? d : "";
 // pinned on top, then newest by the note's own date and time; on the same date (and with no time to tell them apart), by when they were saved
 const noteSort = (a, b) => { const x = noteWhen(a), y = noteWhen(b);
@@ -1166,10 +1177,10 @@ const noteSort = (a, b) => { const x = noteWhen(a), y = noteWhen(b);
 const noteDateWords = n => { const w = noteWhen(n); if (!w.day) return ""; const [y, m, d] = w.day.split("-").map(Number);
   return [w.day, `${m}/${d}`, `${m}/${d}/${String(y).slice(2)}`, `${m}/${d}/${y}`, shortDay(w.day), longDay(w.day), `${MON3[m - 1]} ${d}`, `${d} ${MON3[m - 1]}`].join(" ").toLowerCase(); };
 function noteCard(n) {
-  const ph = (n.photos || []).map(photoOf).filter(Boolean);
+  const ids = n.photos || [], ph = ids.map(photoOf).filter(Boolean), waiting = ids.length - ph.length;
   return `<div class="note ${n.pinned ? "pinned" : ""}">
     ${n.text ? `<div class="tx">${esc(n.text)}</div>` : ""}
-    ${ph.length ? `<div class="thumbs">${ph.map(p => `<button data-photo="${esc(p.id)}" aria-label="Open photo"><img alt="" src="${safeImg(p.data)}"></button>`).join("")}</div>` : ""}
+    ${ids.length ? `<div class="thumbs">${ph.map(p => `<button data-photo="${esc(p.id)}" aria-label="Open photo"><img alt="" src="${safeImg(p.data)}"></button>`).join("")}${waiting ? `<span class="phwait">${waiting === 1 ? "Loading photo…" : `Loading ${waiting} photos…`}</span>` : ""}</div>` : ""}
     <div class="nwhen">${esc(noteWhenText(n))}</div>
     <div class="meta">${n.pinned ? "Pinned · " : ""}${n.by ? "Saved by " : ""}${esc(n.by || "")}${(n.updated || n.created) ? ` · ${esc(ago(Date.now() - new Date(n.updated || n.created)))}` : ""}</div>
     <div class="acts">${n.done ? `<button data-nundo="${esc(n.id)}">Put back</button>` : `<button data-npin="${esc(n.id)}">${n.pinned ? "Unpin" : "Pin"}</button><button data-ndone="${esc(n.id)}">Done</button>`}<button data-nedit="${esc(n.id)}">Edit</button></div></div>`;
@@ -1179,6 +1190,7 @@ function renderNotes() {
   const q = nSearch.trim().toLowerCase(), match = n => !q || (n.text || "").toLowerCase().includes(q) || noteDateWords(n).includes(q);
   const open = S.notes.filter(n => !n.done && match(n)).sort(noteSort), done = S.notes.filter(n => n.done && match(n)).sort(noteSort);
   $("nCount").textContent = S.notes.filter(n => !n.done).length ? `${S.notes.filter(n => !n.done).length} open` : "";
+  wantPhotos([...open, ...(nShowDone ? done : [])].flatMap(n => n.photos || []));
   $("nList").innerHTML = open.length ? open.map(noteCard).join("") : `<p class="empty">${q ? "No notes match that." : "No notes yet."}</p>`;
   $("nDone").innerHTML = done.length ? `<div class="row-btns"><button id="nDoneToggle" aria-expanded="${nShowDone}">${nShowDone ? "Hide" : "Show"} done notes (${done.length})</button></div>${nShowDone ? `<div class="notes">${done.map(noteCard).join("")}</div>` : ""}` : "";
   $("nPending").innerHTML = nPending.map((p, i) => `<span><img alt="Photo to add" src="${safeImg(p)}"><button type="button" class="x" data-unphoto="${i}" aria-label="Remove photo">×</button></span>`).join("");
@@ -1256,7 +1268,7 @@ $("nFile").addEventListener("change", async ev => {
 $("nForm").addEventListener("submit", ev => {
   ev.preventDefault(); const text = $("nText").value.trim();
   if (!text && !nPending.length) return toast("The note is empty.");
-  const id = D.newId(), ids = nPending.map(data => { const pid = D.newId(); D.saveDoc("photos", { id: pid, noteId: id, data, by: me(), created: nowISO() }); return pid; });
+  const id = D.newId(), ids = nPending.map(data => { const pid = D.newId(); const ph = { id: pid, noteId: id, data, by: me(), created: nowISO() }; D.saveDoc("photos", ph); S.photos = [...(S.photos || []), ph]; return pid; });
   const day = $("nDate").value || btk(); if (day > btk()) return toast("The note's date can't be in the future.");
   saveNote({ id, text, photos: ids, pinned: $("nPin").checked, done: false, by: me(), created: nowISO(), when: day, whenTime: $("nTime").value || "" });
   $("nText").value = ""; $("nPin").checked = false; nPending = []; $("nOcr").textContent = ""; resetNoteWhen(); renderNotes(); toast("Note saved");
@@ -1286,7 +1298,7 @@ function photoSheet(pid) {
    <p class="small" id="phMsg" aria-live="polite"></p><div id="phText"></div>
    <div class="acts"><button data-act="delete">Remove photo</button><button type="button" id="phRead">Type out the words</button><button class="pri" data-act="cancel">Close</button></div>`, mode => {
     if (mode !== "delete") return;
-    D.removeDoc("photos", pid);
+    D.removeDoc("photos", pid); S.photos = (S.photos || []).filter(x => x.id !== pid);
     if (n) saveNote({ ...n, photos: n.photos.filter(x => x !== pid) });
     toast("Photo removed");
   });

@@ -4,7 +4,7 @@ import { getAuth, onAuthStateChanged, signInAnonymously, signOut as fbSignOut, G
          signInWithPopup, signInWithRedirect, getRedirectResult,
          setPersistence, indexedDBLocalPersistence, browserLocalPersistence } from "firebase/auth";
 import { initializeFirestore, persistentLocalCache, persistentSingleTabManager,
-         collection, doc, setDoc, getDoc, getDocs, deleteDoc, onSnapshot, query, where, orderBy } from "firebase/firestore";
+         collection, doc, setDoc, getDoc, getDocFromCache, getDocs, deleteDoc, onSnapshot, query, where, orderBy } from "firebase/firestore";
 import { firebaseConfig, VAPID_KEY } from "./config.js";
 import { getMessaging, getToken, deleteToken, isSupported } from "firebase/messaging";
 
@@ -82,6 +82,11 @@ export const removeFamily = email => quiet(deleteDoc(doc(db, "family", email)));
 // Everything in one collection, once (for the backup file)
 // one-off read of a collection between two values of a field (for older medicine logs)
 export async function getRange(col, field, from, to) { const s = await getDocs(query(collection(db, col), where(field, ">=", from), where(field, "<=", to))); return s.docs.map(x => ({ ...x.data(), id: x.id })); }
+// one note photo, only when a note is shown (the device keeps a copy, so it's usually read from there, not Firebase)
+export async function getPhoto(id) {
+  try { const c = await getDocFromCache(doc(db, "photos", id)); if (c.exists()) return { ...c.data(), id }; } catch (e) { /* not on this device yet */ }
+  const s = await getDoc(doc(db, "photos", id)); return s.exists() ? { ...s.data(), id } : null;
+}
 export async function getAll(col) { const s = await getDocs(collection(db, col)); return s.docs.map(d => ({ ...d.data(), id: d.id })); }
 export const savePrivate = obj => quiet(setDoc(doc(db, "private", "calendar"), obj, { merge: true }));
 // Generic documents (meds, health, shopping, calendar tags…)
