@@ -23,6 +23,8 @@ service cloud.firestore {
     match /diary/{id}      { allow read, write: if isFamily(); }
     match /care/{id}       { allow read, write: if isFamily(); }
     match /photos/{id}     { allow read, write: if isFamily(); }
+    // errors the app hits on someone's device, so they can be fixed without anyone having to describe them (read by Levi's server only)
+    match /appErrors/{id}  { allow create: if isFamily() && request.resource.data.keys().hasOnly(['msg', 'where', 'tab', 'by', 'at', 'ua', 'v']) && request.resource.data.msg is string && request.resource.data.msg.size() < 400; }
     // The redesign (Nov 2026): medicines, ticks, health tracker, shopping list: family only
     match /meds/{id}       { allow read, write: if isFamily(); }
     match /medLogs/{id}    { allow read, write: if isFamily(); }

@@ -50,12 +50,23 @@ function showNotAllowed() {
     <div class="row-btns"><button id="gOut">Use a different Google account</button></div>`);
   $("gOut").addEventListener("click", () => D.signOut());
 }
+// Errors the app hits are sent (at most 5 different ones per visit) to appErrors, where Levi's server spots them and
+// tells him, so they can be fixed without Deborah having to describe them. Nothing about Brian is in them.
+const errSeen = new Set(), APPV = ((document.querySelector('script[src*="app.js"]') || {}).src || "").split("v=")[1] || "";
+function reportError(msg, where) {
+  msg = String(msg || "").slice(0, 300);
+  if (!user || user.isAnonymous || !msg || errSeen.size >= 5 || errSeen.has(msg) || /ResizeObserver|Script error\.?$|Load failed$/.test(msg)) return;
+  errSeen.add(msg);
+  try { D.saveDoc("appErrors", { id: D.newId(), msg, where: String(where || "").slice(0, 200), tab, by: me(), at: nowISO(), ua: navigator.userAgent.slice(0, 160), v: APPV }); } catch {}
+}
+addEventListener("error", e => reportError(e.message, `${(e.filename || "").split("/").pop()}:${e.lineno || ""}`));
+addEventListener("unhandledrejection", e => reportError(e.reason && (e.reason.message || e.reason), "promise"));
 const NAMES = { settings: "settings", private: "priv", appts: "appts", calEvents: "calEvents", calTags: "calTags", todos: "todos", meds: "meds", medLogs: "medLogs", health: "health", shopping: "shopping", notes: "notes", family: "family", devices: "devices" };
 D.onUser(u => {
   user = u; unsubs.splice(0).forEach(f => f()); started = false;
   if (!u || u.isAnonymous) return showSignIn();
   const onErr = name => err => {
-    console.error(name, err);
+    console.error(name, err); reportError(`${name}: ${err && (err.code || err.message)}`, "watch");
     if (String(err.code).includes("permission")) { if (name === "settings") showNotAllowed(); return; }
     $("problem").textContent = "Can't reach Daybook right now. Check your connection."; $("problem").hidden = false;
   };

@@ -54,9 +54,30 @@ jobs:
           files: Daybook.apk
           make_latest: true
 
+  checks:
+    name: Checks (the app and the TV, in a real browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node build.mjs --mock
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install "playwright==1.*" pillow
+      - run: python -m playwright install --with-deps chromium
+      - name: Run every check (medicines, Diabetes Care, linked to-dos, notes, TV) at iPad and iPhone sizes
+        run: python tests/e2e/run.py
+        env: { DAYBOOK_TEST_OUT: shots }
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: screenshots, path: shots, if-no-files-found: ignore }
+
   site:
     name: Family page (website)
-    needs: apk   # publish the new APK first, so the "update ready" button never points at an old one
+    needs: [apk, checks]   # publish the new APK first (so "update ready" never points at an old one), and only when every check passed
     runs-on: ubuntu-latest
     environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}" }
     steps:
