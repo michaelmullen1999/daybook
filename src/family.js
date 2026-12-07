@@ -445,11 +445,20 @@ function taskSkipSheet(id) {
     const cur = S.todos.find(x => x.id === id) || t, sk = { ...(cur.skipped || {}) };
     pick.forEach(c => { sk[c.d] = { note: c.note, by: me(), at: nowISO() }; });
     D.saveTodo({ ...cur, start: startOf(cur), skipped: sk });   // every skip and its reason is kept, for years
-    if (cur.link && cur.link.kind === "meds") setTimeout(() => linkedSkipPrompt(cur, pick.map(c => c.d)), 300);
-    toast(pick.length === 1 ? "Skipped" : `Skipped ${pick.length} days`, () => { const c2 = S.todos.find(x => x.id === id); if (c2) { const s2 = { ...(c2.skipped || {}) }; pick.forEach(c => delete s2[c.d]); D.saveTodo({ ...c2, skipped: s2 }); } });
+    // a to-do linked to medicines skips those doses too, with the same reason (doses already ticked or skipped stay as they are)
+    const made = cur.link && cur.link.kind === "meds" ? pick.flatMap(c => skipLinkedDoses(cur, c.d, c.note)) : [];
+    const what = (pick.length === 1 ? "Skipped" : `Skipped ${pick.length} days`) + (made.length ? `, and ${plural(made.length, "medicine dose")} in Medications` : "");
+    toast(what, () => { const c2 = S.todos.find(x => x.id === id); if (c2) { const s2 = { ...(c2.skipped || {}) }; pick.forEach(c => delete s2[c.d]); D.saveTodo({ ...c2, skipped: s2 }); } made.forEach(lid => { D.removeDoc("medLogs", lid); dropOld(lid); }); });
   } });
 }
-function unskipTask(id, k) { const t = S.todos.find(x => x.id === id); if (!t) return; const sk = { ...(t.skipped || {}) }; delete sk[k]; D.saveTodo(t.link ? withAuto({ ...t, skipped: sk }, k, "off") : { ...t, skipped: sk }); toast("Put back on the list"); }
+function unskipTask(id, k) {
+  const t = S.todos.find(x => x.id === id); if (!t) return; const sk = { ...(t.skipped || {}) }; delete sk[k];
+  // putting a medicine-linked task back also puts back the doses it skipped (not ones skipped in Medications itself)
+  const back = t.link && t.link.kind === "meds" ? S.medLogs.filter(l => l.date === k && l.skipped && l.viaTask === t.id) : [];
+  back.forEach(l => { D.removeDoc("medLogs", l.id); dropOld(l.id); });
+  D.saveTodo(!t.link ? { ...t, skipped: sk } : withAuto({ ...t, skipped: sk }, k, t.link.kind === "meds" ? null : "off"));
+  toast(back.length ? `Put back on the list, with its ${plural(back.length, "medicine dose")}` : "Put back on the list");
+}
 
 function medSheet(id) {
   const m = S.meds.find(x => x.id === id) || { name: "", dose: "", qty: "", slots: [], stock: "", perDose: 1, warnDays: 7, notes: "", active: true };
@@ -1054,6 +1063,13 @@ function linkedUntick(t, k) {
   sheet.open(`<h3>Put back on the list</h3><p>The medicines are still recorded as taken in Medications. You can change them there.</p>
     <div class="acts"><button type="button" id="lkGoMeds">Open Medications</button><button class="pri" data-act="cancel">OK</button></div>`, () => {});
   $("lkGoMeds").addEventListener("click", () => { sheet.close(); mView = "log"; mDay = k; goTab("meds"); });
+}
+function skipLinkedDoses(t, k, note) {
+  return t.link.doses.filter(d => doseOk(d) && !findLog(`${k}_${d.med}_${d.slot}`)).map(d => {
+    const m = S.meds.find(x => x.id === d.med);
+    const e = { id: `${k}_${d.med}_${d.slot}`, date: k, med: d.med, slot: d.slot, name: m.name, dose: medDetail(m), skipped: true, note: note || `Skipped with the to-do “${t.text}”`, at: nowISO(), by: me(), viaTask: t.id };
+    D.saveDoc("medLogs", e); addOld(e); return e.id;
+  });
 }
 function linkedSkipPrompt(t, days) {
   const names = t.link.doses.map(d => `${medName(d.med)} (${slotLabel(d.slot)})`);

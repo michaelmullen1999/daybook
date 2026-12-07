@@ -90,12 +90,19 @@ with sync_playwright() as p:
     # undo the skip in meds -> task back
     pg.click("nav.side [data-tab=meds]"); pg.locator(".mskip", has_text="Metformin").locator("[data-munskip]").click(); W()
     ok("undo med skip restores task", "2026-11-30" not in (task(pg,"evp").get("skipped") or {}))
-    # user skips task -> prompt to update meds; later taking meds leaves task skipped
-    pg.click("nav.side [data-tab=todo]"); pg.click("[data-tskip=evp]"); pg.wait_for_timeout(150); pg.click("#sheet [data-act=save]"); pg.wait_for_timeout(500)
-    ok("skip prompt to Medications", "Open Medications" in pg.locator("#sheet").inner_text() and "Metformin" in pg.locator("#sheet").inner_text())
-    pg.click("#sheet [data-act=save]"); pg.wait_for_timeout(200); ok("goes to meds log", pg.locator("#t-meds.on").count()==1)
-    pg.click("[data-med=m2][data-slot=evening]"); W()
-    ok("user-skipped task stays skipped", "2026-11-30" in (task(pg,"evp").get("skipped") or {}) and "2026-11-30" not in task(pg,"evp")["doneDays"])
+    # user skips the task -> its linked doses are skipped too, with the same reason; putting it back puts them back
+    pg.click("nav.side [data-tab=todo]"); pg.click("[data-tskip=evp]"); pg.wait_for_timeout(150); pg.click("[data-skipwhy='Fell asleep']"); pg.click("#sheet [data-act=save]"); W()
+    lg={l["id"]:l for l in mock(pg)["medLogs"]}.get("2026-11-30_m2_evening")
+    ok("skipping the task skips its dose with the reason", bool(lg) and lg.get("skipped") and lg.get("note")=="Fell asleep" and lg.get("viaTask")=="evp")
+    ok("no extra prompt", pg.locator("#ov.on").count()==0)
+    ok("task stays skipped", "2026-11-30" in (task(pg,"evp").get("skipped") or {}) and "2026-11-30" not in task(pg,"evp")["doneDays"])
+    pg.click("nav.side [data-tab=meds]"); pg.wait_for_timeout(150); ok("dose shows skipped in Medications", "Fell asleep" in pg.locator(".mskip", has_text="Metformin").inner_text())
+    pg.click("nav.side [data-tab=todo]"); pg.locator("[data-tunskip=evp]").click(); W()
+    ok("putting the task back puts the dose back", "2026-11-30_m2_evening" not in {l["id"] for l in mock(pg)["medLogs"]} and "2026-11-30" not in (task(pg,"evp").get("skipped") or {}))
+    # a dose skipped in Medications itself is left alone when a task skip is undone
+    pg.click("nav.side [data-tab=meds]"); pg.locator("[data-mskip=m2][data-slot=evening]").click(); pg.wait_for_timeout(150); pg.click("#sheet [data-act=save]"); W()
+    ok("med skip still auto-skips the task", "2026-11-30" in (task(pg,"evp").get("skipped") or {}))
+    pg.locator(".mskip", has_text="Metformin").locator("[data-munskip]").click(); W()
     # unlink when its med is stopped
     pg.click("[data-mview=list]"); pg.wait_for_timeout(100); pg.click("[data-mact=m3]"); W(); W()
     t=task(pg,"mbp"); ok("stopped med dropped from link", t["link"] and all(x["med"]!="m3" for x in t["link"]["doses"]))
