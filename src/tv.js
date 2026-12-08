@@ -154,7 +154,7 @@ function render() {
     body = `${msg ? `<div class="msg"><p id="msgText">${msg.from ? `Message from ${esc(msg.from)}: ` : "Message: "}${esc(msg.text)}</p></div>` : ""}<div class="boxes">
       <div class="box"><h2>Schedule:</h2><div class="list" data-fit>${appts.join("") || `<p class="none">Nothing on the schedule today.</p>`}</div></div>
       <div class="box"><h2>To Do:</h2><div class="list" data-fit>${open.map(t => `<p class="td"><span class="cb"></span>${esc(t.text)}</p>`).join("") || `<p class="none">Nothing to do today.</p>`}</div>
-        ${done.length ? `<div class="donebox"><h3>Completed:</h3>${done.slice(0, 5).map(t => `<p>✓ ${esc(t.text)}</p>`).join("")}${done.length > 5 ? `<p>+ ${done.length - 5} more</p>` : ""}</div>` : ""}</div>
+        ${done.length ? `<div class="donebox"><h3>Completed:</h3>${done.map(t => `<p>✓ ${esc(t.text)}</p>`).join("")}</div>` : ""}</div>
     </div>
     <div class="week">${days.map(k => { const d = +k.slice(8), mo = +k.slice(5, 7);
       // that day's forecast (like a phone's weather app) for today and the days ahead
@@ -171,11 +171,16 @@ function render() {
   // the message: as big as fits on its line (two lines if it must)
   const mt = document.getElementById("msgText");
   if (mt) { let f = 38; mt.style.fontSize = f + "px"; while (f > 22 && mt.scrollHeight > mt.parentElement.clientHeight - 16) { f -= 2; mt.style.fontSize = f + "px"; } }
-  // if a list is too long for its box, hide the extra lines and say how many more
-  stage.querySelectorAll("[data-fit]").forEach(list => {
-    const items = [...list.children]; let hidden = 0;
-    while (items.length - hidden > 1 && list.scrollHeight > list.clientHeight) { items[items.length - 1 - hidden].style.display = "none"; hidden++; }
-    if (hidden) { const more = document.createElement("p"); more.className = "more"; more.textContent = `+ ${hidden + 1} more`; items[items.length - 1 - hidden].replaceWith(more); }
+  // Everything meant for the TV is shown, never "+ 2 more". Each box keeps the normal size when it all fits; if not,
+  // the space between lines closes up (down to half), and only then does the writing get smaller until it all fits.
+  stage.querySelectorAll(".box").forEach(box => {
+    box.classList.add("measure");
+    const over = () => box.scrollHeight > box.clientHeight + 1, set = (g, s) => { box.style.setProperty("--g", g); box.style.setProperty("--s", s); };
+    let g = 30, s = 1; set(g, s);
+    while (over() && g > 15) set(g -= 3, s);
+    // very full days: keep shrinking, and below 60% the gaps shrink with the writing
+    while (over() && s > 0.2) { s = Math.round((s - 0.04) * 100) / 100; set(Math.round(15 * Math.min(1, s / 0.6)), s); }
+    box.classList.remove("measure");
   });
   // dim the screen at night (10 pm – 6 am Portland), and nudge it a few pixels so the TV doesn't burn in
   document.getElementById("night").style.opacity = (w.h >= 22 || w.h < 6) ? "0.6" : "0";
