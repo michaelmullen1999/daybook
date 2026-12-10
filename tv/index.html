@@ -86,6 +86,20 @@ html.dark .pair p{color:#c8c8c8}html.dark .code{color:#ececec}
 <body>
 <div id="stage"></div>
 <div id="night"></div>
+<script>
+// Old TV browsers: if the page can't start, say so on screen (with the browser's version) instead of staying blank.
+(function () {
+  var shown = false;
+  function show(msg) {
+    var s = document.getElementById("stage");
+    if (shown || !s || s.innerHTML.replace(/\s/g, "")) return; shown = true;
+    s.innerHTML = '<div class="pair"><h1>Daybook couldn\'t start on this TV</h1><p>Send Levi a photo of this screen.</p><p style="font-size:22px;color:#666;max-width:1500px;word-break:break-all">' +
+      String(msg).replace(/[<>&]/g, "") + "<br>" + navigator.userAgent.replace(/[<>&]/g, "") + "</p></div>";
+  }
+  window.addEventListener("error", function (e) { show(e.message || "error"); });
+  setTimeout(function () { show("Nothing loaded after 30 seconds"); }, 30000);
+})();
+</script>
 <script src="app.js"></script>
 </body>
 </html>

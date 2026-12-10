@@ -24,7 +24,8 @@ else { for (const f of ["index.html", "style.css", "fonts.css", "fonts"]) cpSync
 await esbuild.build({ ...opts, entryPoints: ["src/family.js"], outfile: `${out}/app.js` });
 // TV calendar
 mkdirSync(`${out}/tv`, { recursive: true });
-await esbuild.build({ ...opts, entryPoints: ["src/tv.js"], outfile: `${out}/tv/app.js` });
+// The TV page also runs on older TV browsers (Fire TV Silk, Hisense): built for older Chrome so new syntax is rewritten
+await esbuild.build({ ...opts, target: ["es2017", "chrome64"], entryPoints: ["src/tv.js"], outfile: `${out}/tv/app.js` });
 cpSync("tv/index.html", `${out}/tv/index.html`);
 for (const f of ["fonts.css", "fonts"]) cpSync(`www/${f}`, `${out}/tv/${f}`, { recursive: true });
 cpSync("tv/fonts", `${out}/tv/fonts`, { recursive: true }); // Montserrat + Open Sans (SIL OFL) for Nicole's TV design
