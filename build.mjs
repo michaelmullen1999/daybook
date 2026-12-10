@@ -1,5 +1,8 @@
 import { createRequire } from "module";
 // tiny stand-in for AbortController, which 2017 TV browsers (Chrome 47) don't have
+// Firebase sets up some BigInt numbers when it loads (only used for rare number types the TV never reads).
+// 2017 TVs have no BigInt, so give them a plain-number stand-in so loading doesn't stop.
+const BIGINT_SHIM = "if(typeof BigInt==='undefined'){(function(){function B(v){return Number(v);}B.asUintN=function(b,v){return Number(v);};B.asIntN=function(b,v){return Number(v);};B.prototype={};window.BigInt=B;})();}";
 const ABORT_SHIM = "if(typeof AbortController==='undefined'){(function(){function S(){this.aborted=false;this.onabort=null;this._l=[];}S.prototype.addEventListener=function(t,f){if(t==='abort')this._l.push(f);};S.prototype.removeEventListener=function(t,f){this._l=this._l.filter(function(x){return x!==f;});};function A(){this.signal=new S();}A.prototype.abort=function(){var s=this.signal;if(s.aborted)return;s.aborted=true;var e={type:'abort',target:s};if(s.onabort)s.onabort(e);s._l.slice().forEach(function(f){f(e);});};window.AbortController=A;window.AbortSignal=S;})();}";
 // Builds:  www/   -> Brian's app (bundled into the APK, and also served at /me/ on the website)
 //          site/  -> website: family page at /, Brian's web version at /me/
@@ -37,7 +40,7 @@ await esbuild.build({ ...opts, target: ["es2017", "chrome64"], entryPoints: ["sr
   const r = babel.transformSync(readFileSync(f, "utf8"), { babelrc: false, configFile: false, compact: !mock, sourceType: "script",
     presets: [["@babel/preset-env", { targets: "chrome 38, safari 9", modules: false, bugfixes: true }]] });
   const req = createRequire(import.meta.url);
-  writeFileSync(f, readFileSync(req.resolve("core-js-bundle/minified.js"), "utf8") + "\n" + readFileSync(req.resolve("regenerator-runtime/runtime.js"), "utf8") + "\n" + ABORT_SHIM + "\n" + r.code);
+  writeFileSync(f, readFileSync(req.resolve("core-js-bundle/minified.js"), "utf8") + "\n" + readFileSync(req.resolve("regenerator-runtime/runtime.js"), "utf8") + "\n" + BIGINT_SHIM + "\n" + ABORT_SHIM + "\n" + r.code);
   // guard: the TV page must stay plain ES5, or old TVs show a blank screen again
   try { (await import("acorn")).parse(readFileSync(f, "utf8"), { ecmaVersion: 5, sourceType: "script" }); }
   catch (e) { throw new Error(`The TV page has code too new for old TV browsers (at ${JSON.stringify(e.loc)}): ${e.message}`); }

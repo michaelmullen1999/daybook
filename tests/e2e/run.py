@@ -11,7 +11,7 @@ import os, re, subprocess, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-CHECKS = ["app_core.py", "todo_tv.py", "medications.py", "diabetes_care.py", "linked_todos.py", "note_dates.py", "tv_message.py", "tv_fit.py"]
+CHECKS = ["app_core.py", "todo_tv.py", "medications.py", "diabetes_care.py", "linked_todos.py", "note_dates.py", "tv_message.py", "tv_fit.py", "tv_old_browser.py"]
 BAD = [
     (re.compile(r"^\s*FAIL\b", re.M), "a check failed"),
     (re.compile(r"^ERRORS: \[(?!\])", re.M), "the page had errors"),
