@@ -213,6 +213,16 @@ addEventListener("offline", () => { offline = true; render(); });
 
 /* keep the screen awake where the browser allows it */
 let lock = null;
+/* Fire TV (Silk, esp. the new Vega OS sticks) closes the browser after a while with no remote presses,
+   unless a video is playing. A tiny silent black video loops in the corner to keep it awake. */
+const keep = document.createElement("video");
+keep.src = "keepawake.mp4"; keep.muted = true; keep.loop = true; keep.autoplay = true;
+keep.setAttribute("muted", ""); keep.setAttribute("playsinline", ""); keep.setAttribute("aria-hidden", "true");
+keep.style.cssText = "position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:1";
+document.body.appendChild(keep);
+function keepPlaying() { if (keep.paused) { try { const r = keep.play(); if (r && r.catch) r.catch(() => {}); } catch (e) {} } }
+keepPlaying(); setInterval(keepPlaying, 30000);
+addEventListener("click", keepPlaying); addEventListener("keydown", keepPlaying);
 async function wake() { try { if ("wakeLock" in navigator && !lock) { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => { lock = null; }); } } catch {} }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
 wake();

@@ -46,6 +46,7 @@ await esbuild.build({ ...opts, target: ["es2017", "chrome64"], entryPoints: ["sr
   catch (e) { throw new Error(`The TV page has code too new for old TV browsers (at ${JSON.stringify(e.loc)}): ${e.message}`); }
 }
 cpSync("tv/index.html", `${out}/tv/index.html`);
+cpSync("tv/keepawake.mp4", `${out}/tv/keepawake.mp4`); // tiny silent video that keeps Fire TV (Silk) awake
 for (const f of ["fonts.css", "fonts"]) cpSync(`www/${f}`, `${out}/tv/${f}`, { recursive: true });
 cpSync("tv/fonts", `${out}/tv/fonts`, { recursive: true }); // Montserrat + Open Sans (SIL OFL) for Nicole's TV design
 cpSync("family/index.html", `${out}/index.html`);
