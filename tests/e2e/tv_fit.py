@@ -15,7 +15,7 @@ def case(n_appts, n_done, msg=False, shot=None, b=None):
     if msg: d["settings"]["tvMessage"]={"text":"I am on a walk, back at 11:30 am","from":"Deborah","on":True}
     c=b.new_context(viewport={"width":1920,"height":1080}); c.add_init_script("localStorage.setItem('daybook-mock',%s)"%json.dumps(json.dumps(d)))
     pg=c.new_page(); pg.on("pageerror",lambda e:errs.append(str(e))); pg.clock.install(time=NOW); pg.goto("http://localhost:8765/tv/"); pg.wait_for_timeout(1200)
-    r=pg.evaluate("""[...document.querySelectorAll('.box')].map(b=>({over:b.scrollHeight>b.clientHeight+1,g:+getComputedStyle(b).getPropertyValue('--g')||30,s:+getComputedStyle(b).getPropertyValue('--s')||1,
+    r=pg.evaluate("""[...document.querySelectorAll('.box')].map(b=>({over:b.scrollHeight>b.clientHeight+1,g:+(b.dataset.g||30),s:+(b.dataset.s||1),
       items:b.querySelectorAll('.si,.td,.donebox p').length, hidden:[...b.querySelectorAll('.si,.td,.donebox p')].filter(p=>{const r=p.getBoundingClientRect(),q=b.getBoundingClientRect();return r.bottom>q.bottom+1||p.offsetParent===null}).length,
       more:/more/.test(b.innerText)}))""")
     if shot: pg.screenshot(path=f"{OUTDIR}/{shot}.png")

@@ -1,4 +1,6 @@
 import { createRequire } from "module";
+// tiny stand-in for AbortController, which 2017 TV browsers (Chrome 47) don't have
+const ABORT_SHIM = "if(typeof AbortController==='undefined'){(function(){function S(){this.aborted=false;this.onabort=null;this._l=[];}S.prototype.addEventListener=function(t,f){if(t==='abort')this._l.push(f);};S.prototype.removeEventListener=function(t,f){this._l=this._l.filter(function(x){return x!==f;});};function A(){this.signal=new S();}A.prototype.abort=function(){var s=this.signal;if(s.aborted)return;s.aborted=true;var e={type:'abort',target:s};if(s.onabort)s.onabort(e);s._l.slice().forEach(function(f){f(e);});};window.AbortController=A;window.AbortSignal=S;})();}";
 // Builds:  www/   -> Brian's app (bundled into the APK, and also served at /me/ on the website)
 //          site/  -> website: family page at /, Brian's web version at /me/
 // Test build with fake data (no Firebase):  node build.mjs --mock  -> test/
@@ -27,15 +29,18 @@ await esbuild.build({ ...opts, entryPoints: ["src/family.js"], outfile: `${out}/
 mkdirSync(`${out}/tv`, { recursive: true });
 // The TV page also runs on older TV browsers (Fire TV Silk, Hisense): built for older Chrome so new syntax is rewritten
 await esbuild.build({ ...opts, target: ["es2017", "chrome64"], entryPoints: ["src/tv.js"], outfile: `${out}/tv/app.js` });
-// TV browsers are often years old (Samsung smart TVs from 2017 run Chrome 47-level browsers; older Fire TV Sticks too).
+// TV browsers are often years old (Samsung smart TVs from 2017 (Tizen 3) run Chrome 47, which only allows let, const and class in strict mode, so everything goes down to plain ES5; older Fire TV Sticks too).
 // Babel rewrites the TV page down to that level, and the polyfills add the missing built-ins (Promise.allSettled,
 // Object.fromEntries, globalThis…). Only the TV page gets this; the family app stays modern and lean.
 {
   const babel = (await import("@babel/core")).default, f = `${out}/tv/app.js`;
   const r = babel.transformSync(readFileSync(f, "utf8"), { babelrc: false, configFile: false, compact: !mock, sourceType: "script",
-    presets: [["@babel/preset-env", { targets: "chrome 47, safari 10", modules: false, bugfixes: true }]] });
+    presets: [["@babel/preset-env", { targets: "chrome 38, safari 9", modules: false, bugfixes: true }]] });
   const req = createRequire(import.meta.url);
-  writeFileSync(f, readFileSync(req.resolve("core-js-bundle/minified.js"), "utf8") + "\n" + readFileSync(req.resolve("regenerator-runtime/runtime.js"), "utf8") + "\n" + r.code);
+  writeFileSync(f, readFileSync(req.resolve("core-js-bundle/minified.js"), "utf8") + "\n" + readFileSync(req.resolve("regenerator-runtime/runtime.js"), "utf8") + "\n" + ABORT_SHIM + "\n" + r.code);
+  // guard: the TV page must stay plain ES5, or old TVs show a blank screen again
+  try { (await import("acorn")).parse(readFileSync(f, "utf8"), { ecmaVersion: 5, sourceType: "script" }); }
+  catch (e) { throw new Error(`The TV page has code too new for old TV browsers (at ${JSON.stringify(e.loc)}): ${e.message}`); }
 }
 cpSync("tv/index.html", `${out}/tv/index.html`);
 for (const f of ["fonts.css", "fonts"]) cpSync(`www/${f}`, `${out}/tv/${f}`, { recursive: true });

@@ -9,8 +9,15 @@ export const fmt12 = s => { const m = mins(s), h = Math.floor(m / 60), mm = m % 
 // "Wall clock" in a time zone (or the device's own when tz is empty)
 export function wall(tz, d = new Date()) {
   if (!tz) return { y: d.getFullYear(), mo: d.getMonth() + 1, d: d.getDate(), h: d.getHours(), mi: d.getMinutes(), wd: d.getDay() };
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", weekday: "short", hourCycle: "h23" }).formatToParts(d).map(x => [x.type, x.value]));
-  return { y: +p.year, mo: +p.month, d: +p.day, h: +p.hour % 24, mi: +p.minute, wd: ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].indexOf(p.weekday) };
+  const DAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", weekday: "short", hour12: false });
+  if (f.formatToParts) {
+    const p = Object.fromEntries(f.formatToParts(d).map(x => [x.type, x.value]));
+    return { y: +p.year, mo: +p.month, d: +p.day, h: +p.hour % 24, mi: +p.minute, wd: DAYS.indexOf(p.weekday) };
+  }
+  // older TV browsers (Samsung 2017, Chrome 47) have no formatToParts: read the numbers out of "Thu, 12/10/2026, 14:05"
+  const txt = f.format(d), n = txt.match(/\d+/g).map(Number);
+  return { y: n[2], mo: n[0], d: n[1], h: n[3] % 24, mi: n[4], wd: DAYS.findIndex(x => txt.indexOf(x) === 0) };
 }
 // Real moment for a wall-clock time in a time zone
 export function zonedToDate(tz, y, mo, d, h, mi) {

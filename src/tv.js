@@ -175,7 +175,18 @@ function render() {
   // the space between lines closes up (down to half), and only then does the writing get smaller until it all fits.
   stage.querySelectorAll(".box").forEach(box => {
     box.classList.add("measure");
-    const over = () => box.scrollHeight > box.clientHeight + 1, set = (g, s) => { box.style.setProperty("--g", g); box.style.setProperty("--s", s); };
+    // sizes are set on each element directly (not CSS variables, which 2017 TV browsers don't have)
+    const q = sel => [...box.querySelectorAll(sel)], px = n => Math.round(n * 10) / 10 + "px";
+    const set = (g, s) => {
+      box.dataset.g = g; box.dataset.s = s;
+      q("h2").forEach(e => { e.style.marginBottom = px(g); });
+      q(".list > * + *").forEach(e => { e.style.marginTop = px(g); });
+      q(".si, .td").forEach(e => { e.style.fontSize = px(28 * s); e.style.lineHeight = px(38 * s); });
+      q(".cb").forEach(e => { e.style.width = e.style.height = px(24 * s); e.style.marginTop = px(8 * s); });
+      q(".donebox").forEach(e => { e.style.marginTop = px(16 * g / 30); });
+      q(".donebox p").forEach(e => { e.style.fontSize = px(22 * s); e.style.lineHeight = px(29 * s); });
+    };
+    const over = () => box.scrollHeight > box.clientHeight + 1;
     let g = 30, s = 1; set(g, s);
     while (over() && g > 15) set(g -= 3, s);
     // very full days: keep shrinking, and below 60% the gaps shrink with the writing

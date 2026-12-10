@@ -24,22 +24,22 @@ p{margin:0}
 .wxi{width:170px;height:170px;flex:none}
 .wxt{font-family:Montserrat,sans-serif;font-weight:700;font-size:96px;white-space:nowrap;margin-right:16px}
 .wxd{font-family:Montserrat,sans-serif;font-weight:700;font-size:34px;line-height:50px;text-align:right;white-space:nowrap}
-.boxes{flex:none;height:408px;margin-top:12px;display:grid;grid-template-columns:1fr 1fr}
+.boxes{flex:none;height:408px;margin-top:12px;display:-webkit-flex;display:flex}.boxes>*{-webkit-flex:1 1 0;flex:1 1 0;min-width:0}
 .box{border:4px solid #000;padding:12px 20px 18px;display:flex;flex-direction:column;overflow:hidden}
 .box+.box{border-left-width:6px}
-.box h2{margin:0 0 calc(var(--g,30) * 1px);font-family:Montserrat,sans-serif;font-weight:700;font-size:26px;text-decoration:underline;text-underline-offset:4px}
-.list{flex:1 1 auto;display:flex;flex-direction:column;overflow:hidden}.list>*+*{margin-top:calc(var(--g,30) * 1px)}
+.box h2{margin:0 0 30px;font-family:Montserrat,sans-serif;font-weight:700;font-size:26px;text-decoration:underline;text-underline-offset:4px}
+.list{flex:1 1 auto;display:flex;flex-direction:column;overflow:hidden}.list>*+*{margin-top:30px}
 .box.measure .list{flex:none;overflow:visible}
-.si{font-size:calc(28px * var(--s,1));line-height:calc(38px * var(--s,1))}
+.si{font-size:28px;line-height:38px}
 .si.past{text-decoration:line-through;text-decoration-thickness:2px}
-.td{font-size:calc(28px * var(--s,1));line-height:calc(38px * var(--s,1));display:flex;align-items:flex-start}.td>*+*{margin-left:12px}
-.cb{flex:none;width:calc(24px * var(--s,1));height:calc(24px * var(--s,1));margin-top:calc(8px * var(--s,1));border:2px solid #000;background:#fff}
+.td{font-size:28px;line-height:38px;display:flex;align-items:flex-start}.td>*+*{margin-left:12px}
+.cb{flex:none;width:24px;height:24px;margin-top:8px;border:2px solid #000;background:#fff}
 .none{font-size:26px;color:#555}
 .more{font-size:24px;color:#555}
-.donebox{flex:none;margin-top:calc(16px * var(--g,30) / 30)}
+.donebox{flex:none;margin-top:16px}
 .donebox h3{margin:0 0 4px;font-family:Montserrat,sans-serif;font-weight:700;font-size:22px;text-decoration:underline;text-underline-offset:3px}
-.donebox p{font-size:calc(22px * var(--s,1));line-height:calc(29px * var(--s,1))}
-.week{flex:none;margin-top:52px;height:244px;display:grid;grid-template-columns:repeat(7,1fr);border:1px solid #888;border-right:0}
+.donebox p{font-size:22px;line-height:29px}
+.week{flex:none;margin-top:52px;height:244px;display:-webkit-flex;display:flex;border:1px solid #888;border-right:0}.week>*{-webkit-flex:1 1 0;flex:1 1 0;min-width:0}
 .wd{position:relative;display:flex;flex-direction:column;border-right:1px solid #888}
 .wh{height:78px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-family:Montserrat,sans-serif;font-weight:600;font-size:22px;line-height:29px;background:#fff;border-bottom:1px solid #888}
 .wb{flex:1 1 auto;background:#e6e6e6;display:flex;flex-direction:column;align-items:center;justify-content:center}.wb>*+*{margin-top:4px}
