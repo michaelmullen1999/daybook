@@ -10,8 +10,19 @@ const stage = document.getElementById("stage");
 let started = false, unsubs = [], offline = !navigator.onLine;
 
 /* fit the 1920×1080 design to any screen */
-function fit() { const k = Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = `translate(-50%,-50%) scale(${k})`; }
-addEventListener("resize", fit); fit();
+// Some TV browsers (Silk on Fire TV) report a page wider than what's really visible, so take the smallest
+// of the sizes the browser gives. "?size=90" on the address shrinks it further (for TVs that cut off the edges).
+const SIZE = (() => { const m = /[?&]size=(\d+)/.exec(location.search); const n = m ? +m[1] : 100; return n >= 50 && n <= 100 ? n / 100 : 1; })();
+function fit() {
+  const de = document.documentElement, vv = window.visualViewport;
+  const w = Math.min(innerWidth, de.clientWidth || innerWidth, vv ? vv.width : innerWidth);
+  const h = Math.min(innerHeight, de.clientHeight || innerHeight, vv ? vv.height : innerHeight);
+  const k = Math.min(w / 1920, h / 1080) * SIZE;
+  stage.style.transform = `translate(-50%,-50%) scale(${k})`;
+  stage.style.webkitTransform = stage.style.transform;
+}
+addEventListener("resize", fit); if (window.visualViewport) visualViewport.addEventListener("resize", fit);
+fit(); setInterval(fit, 5000); // some TV browsers change size after loading without telling the page
 
 /* ---------- connect this TV with a code ---------- */
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
