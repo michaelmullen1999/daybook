@@ -43,15 +43,23 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk Daybook.apk
+      - name: Build Daybook TV (the Fire TV / Android TV app that opens Brian's TV screen)
+        working-directory: firetv
+        run: ./gradlew assembleDebug --no-daemon
+      - run: cp firetv/app/build/outputs/apk/debug/app-debug.apk DaybookTV.apk
       - uses: actions/upload-artifact@v4
         with: { name: Daybook-APK, path: Daybook.apk, retention-days: 30 }
+      - uses: actions/upload-artifact@v4
+        with: { name: DaybookTV-APK, path: DaybookTV.apk, retention-days: 30 }
       - name: Publish install link
         uses: softprops/action-gh-release@v2
         with:
           tag_name: app
           name: Daybook app (latest)
-          body: "Install on Brian's Android tablet or phone: open https://github.com/michaelmullen1999/daybook/releases/latest/download/Daybook.apk on the device."
-          files: Daybook.apk
+          body: "Daybook TV for a Fire TV Stick: in the Downloader app, go to michaelmullen1999.github.io/daybook/tv.apk. (Daybook.apk is the retired app for Brian's own Android tablet.)"
+          files: |
+            Daybook.apk
+            DaybookTV.apk
           make_latest: true
 
   checks:
@@ -86,6 +94,10 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run build
+      - name: Put Daybook TV at a short address (…/daybook/tv.apk) for the Fire TV's Downloader app
+        uses: actions/download-artifact@v4
+        with: { name: DaybookTV-APK, path: site }
+      - run: mv site/DaybookTV.apk site/tv.apk
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with: { path: site }

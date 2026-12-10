@@ -7,3 +7,7 @@ www/fonts/
 www/fonts.css
 scripts/node_modules/
 scripts/package*.json
+firetv/.gradle/
+firetv/build/
+firetv/app/build/
+firetv/local.properties

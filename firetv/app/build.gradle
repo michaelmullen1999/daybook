@@ -1,0 +1,22 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'uk.levi.daybooktv'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'uk.levi.daybooktv'
+        minSdk 22          // Fire OS 5 and newer (every Fire TV Stick still in use)
+        targetSdk 36
+        // GitHub's run number, so each build installs over the last one
+        versionCode (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+        versionName "1." + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
