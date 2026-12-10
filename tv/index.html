@@ -65,24 +65,25 @@ p{margin:0}
 .code{font-family:Montserrat,sans-serif;font-size:180px;font-weight:700;letter-spacing:.12em;color:#000}
 .status{position:absolute;right:24px;bottom:12px;font-size:16px;color:#888}
 #ver{position:fixed;left:1vw;bottom:0.8vh;font-size:1.6vh;color:#666;z-index:4}
-/* dark mode (Brian is sensitive to light): black ground, soft grey text, nothing bright white */
-html.dark,html.dark body{background:#000}
-html.dark body{color:#ececec}
-html.dark .box{border-color:#9a9a9a}
-html.dark .cb{border-color:#d0d0d0;background:#000}
-html.dark .none,html.dark .more{color:#b0b0b0}
-html.dark .week,html.dark .wd,html.dark .wh{border-color:#6a6a6a}
-html.dark .wh{background:#000}
-html.dark .wb{background:#151515}
-html.dark .msg{background:#3a3200}
-html.dark .msg p{color:#ffe27a}
-html.dark .wd.past .wb{background:#0b0b0b}
-html.dark .wd.today{outline-color:#e0e0e0}
-html.dark .wd.today .wb{background:#000}
-html.dark .x path{stroke:#e0e0e0;stroke-width:11px}
-html.dark .love,html.dark .status{color:#8a8a8a}
-html.dark .wxi{filter:brightness(.85)}
-html.dark .pair p{color:#c8c8c8}html.dark .code{color:#ececec}
+/* always dark (Brian is sensitive to light): black ground, soft grey text, nothing bright white.
+   Written as plain rules (not tied to a class) so every TV browser uses them. */
+html,body{background:#000}
+body{color:#ececec}
+.box{border-color:#9a9a9a}
+.cb{border-color:#d0d0d0;background:#000}
+.none,.more{color:#b0b0b0}
+.week,.wd,.wh{border-color:#6a6a6a}
+.wh{background:#000}
+.wb{background:#151515}
+.msg{background:#3a3200}
+.msg p{color:#ffe27a}
+.wd.past .wb{background:#0b0b0b}
+.wd.today{outline-color:#e0e0e0}
+.wd.today .wb{background:#000}
+.x path{stroke:#e0e0e0;stroke-width:11px}
+.love,.status{color:#8a8a8a}
+.wxi{filter:brightness(.85)}
+.pair p{color:#c8c8c8}.code{color:#ececec}
 </style>
 </head>
 <body>
