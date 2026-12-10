@@ -60,7 +60,7 @@ aside h2{margin-top:18px}aside h2:first-child,aside>div:first-child+h2{margin-to
 .alertbox.on .txt{color:var(--miss)}
 .alertbox.msgbox{margin-left:0}.alertbox .lbl,.alertbox .switch,.alertbox button.ed{flex:none}.alertbox .txt{flex:1 1 auto;min-width:0}.msgbox .txt{text-transform:none}
 @media(min-width:900px){.alertbox{max-width:440px;flex:0 1 auto}}.msgbox.on{border-color:#d4a800;background:color-mix(in srgb,#ffde59 22%,var(--bg))}.msgbox.on .txt{color:var(--ink)}
-.tvmsg{background:#ffde59;color:#000;font-weight:700;padding:6px 10px;margin:0 0 8px}
+.tvmsg{background:#3a3200;color:#ffe27a;font-weight:700;padding:6px 10px;margin:0 0 8px}
 .alertbox button.ed{min-height:44px;padding:0 14px}
 .switch{flex:none;width:58px;height:34px;min-height:0;padding:0;border:0;border-radius:999px;background:var(--none);position:relative}
 .switch::after{content:"";position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .15s}
@@ -181,7 +181,7 @@ body.printing .chartbox.mini svg.chart{display:block}
 .ti .tact{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto}.ti .tx b{display:block;overflow-wrap:anywhere}.ti .tx small{font-size:14px;color:var(--soft)}
 .ti .mv{flex:none;width:44px;height:44px;min-height:0;padding:0;display:flex;align-items:center;justify-content:center}
 .ti .ed{flex:none;min-height:44px;padding:0 12px}
-.tvbox{border:4px solid #000;background:#fff;color:#000;padding:12px 14px;font-family:"Open Sans",Verdana,sans-serif}
+.tvbox{border:4px solid #9a9a9a;background:#000;color:#ececec;padding:12px 14px;font-family:"Open Sans",Verdana,sans-serif}
 .tvbox p{margin:0}.tvbox .h{font-weight:700;text-decoration:underline;margin-bottom:8px}.tvbox .h2{font-weight:700;font-size:14px;text-decoration:underline;margin:12px 0 2px}.tvbox .cbx{font-size:18px}.tvbox .dn{font-size:14px}
 .drow{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:2px solid var(--line);font-size:16px}.drow span{flex:1 1 auto;color:var(--soft);text-decoration:line-through;overflow-wrap:anywhere}
 

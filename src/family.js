@@ -1373,9 +1373,6 @@ function renderSettings() {
       <div class="row-btns" style="margin:0;flex-wrap:nowrap"><button data-calname="${esc(c.id)}">Rename</button><button data-calremove="${esc(c.id)}">Remove</button></div></div>`;
   }).join("") || `<p class="empty">No calendars linked yet.</p>`;
   $("calAddH").textContent = cals.length ? "Add another calendar" : "Add a calendar";
-  const th = (S.settings && S.settings.tvTheme) || "light";
-  document.querySelectorAll("[data-tvtheme]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tvtheme === th ? "true" : "false"));
-  $("tvThemeNote").textContent = th === "dark" ? "The TV is dark all the time." : th === "evening" ? "The TV goes dark from 6 pm to 8 am (Portland time)." : "The TV is light (white background).";
   const a = alertState();
   $("alertSettings").innerHTML = `<div class="item"><div><div class="t">${a.text ? esc(a.text) : "No alert written"}</div><div class="s">${a.on ? "Showing on the TV now" : "Not showing"}</div></div><button data-alert-edit="1">${a.text ? "Edit" : "Write one"}</button></div>`;
   $("devList").innerHTML = S.devices.map(d => `<div class="item"><div><div class="t">${esc(d.name || "TV")}</div><div class="s">Connected${d.by ? " by " + esc(d.by) : ""}${d.added ? `, ${esc(ago(Date.now() - new Date(d.added)))}` : ""}</div></div><button data-devdel="${esc(d.id)}">Disconnect</button></div>`).join("") || `<p class="empty">No TV connected yet.</p>`;
@@ -1441,7 +1438,6 @@ document.addEventListener("click", async ev => {
   if (d.alertEdit) return alertSheet();
   if (d.msgToggle) { const m = msgState(); if (!m.text) return msgSheet(); saveSettings({ tvMessage: { ...(S.settings.tvMessage || {}), on: !m.on, by: me(), at: nowISO() } }); return toast(!m.on ? "Message is on the TV" : "Message is off the TV"); }
   if (d.msgEdit) return msgSheet();
-  if (d.tvtheme) { saveSettings({ tvTheme: d.tvtheme }); return toast(d.tvtheme === "light" ? "TV set to light" : d.tvtheme === "dark" ? "TV set to dark" : "TV goes dark in the evening"); }
   if (d.day) { calSel = d.day; calY = +d.day.slice(0, 4); calM = +d.day.slice(5, 7); return renderCalendar(); }
   if (b.id === "calPrev" || b.id === "calNext") { calM += b.id === "calNext" ? 1 : -1; if (calM < 1) { calM = 12; calY--; } if (calM > 12) { calM = 1; calY++; } calSel = `${calY}-${pad(calM)}-01`; return renderCalendar(); }
   if (b.id === "calToday") { calY = 0; return renderCalendar(); }
