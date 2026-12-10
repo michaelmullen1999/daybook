@@ -57,6 +57,7 @@ writeFileSync(`${out}/version.json`, JSON.stringify({ version: APP_VERSION }));
 const v = Date.now().toString(36);
 for (const p of [`${out}/index.html`, `${out}/me/index.html`, `${out}/tv/index.html`]) {
   if (!existsSync(p)) continue;
-  writeFileSync(p, readFileSync(p, "utf8").replace(/(href|src)="(app\.js|app\.css|style\.css|fonts\.css)"/g, `$1="$2?v=${v}"`));
+  writeFileSync(p, readFileSync(p, "utf8").replace(/(href|src)="(app\.js|app\.css|style\.css|fonts\.css)"/g, `$1="$2?v=${v}"`)
+    .replace("__VER__", new Date().toISOString().slice(0, 16).replace("T", " ") + " UK"));
 }
 console.log(`Built ${mock ? "test (mock data)" : "www/ and site/"}`);

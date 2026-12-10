@@ -64,6 +64,7 @@ p{margin:0}
 .pair h1{font-family:Montserrat,sans-serif;font-size:64px;margin:0}.pair p{font-size:32px;margin:0;color:#333}
 .code{font-family:Montserrat,sans-serif;font-size:180px;font-weight:700;letter-spacing:.12em;color:#000}
 .status{position:absolute;right:24px;bottom:12px;font-size:16px;color:#888}
+#ver{position:fixed;left:1vw;bottom:0.8vh;font-size:1.6vh;color:#666;z-index:4}
 /* dark mode (Brian is sensitive to light): black ground, soft grey text, nothing bright white */
 html.dark,html.dark body{background:#000}
 html.dark body{color:#ececec}
@@ -86,6 +87,7 @@ html.dark .pair p{color:#c8c8c8}html.dark .code{color:#ececec}
 </head>
 <body>
 <div id="stage"></div>
+<div id="ver">Version __VER__</div>
 <div id="night"></div>
 <script>
 // Old TV browsers: if the page can't start, say so on screen (with the browser's version) instead of staying blank.
