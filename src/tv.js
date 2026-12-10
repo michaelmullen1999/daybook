@@ -163,7 +163,7 @@ function render() {
     const msg = messageOn();
     body = `${msg ? `<div class="msg"><p id="msgText">${msg.from ? `Message from ${esc(msg.from)}: ` : "Message: "}${esc(msg.text)}</p></div>` : ""}<div class="boxes">
       <div class="box"><h2>Schedule:</h2><div class="list" data-fit>${appts.join("") || `<p class="none">Nothing on the schedule today.</p>`}</div></div>
-      <div class="box"><h2>To Do:</h2><div class="list" data-fit>${open.map(t => `<p class="td"><span class="cb"></span>${esc(t.text)}</p>`).join("") || `<p class="none">Nothing to do today.</p>`}</div>
+      <div class="box"><h2>To Do Next:</h2><div class="list" data-fit>${open.map(t => `<p class="td"><span class="cb"></span>${esc(t.text)}</p>`).join("") || `<p class="none">Nothing to do today.</p>`}</div>
         ${done.length ? `<div class="donebox"><h3>Completed:</h3>${done.map(t => `<p>✓ ${esc(t.text)}</p>`).join("")}</div>` : ""}</div>
     </div>
     <div class="week">${days.map(k => { const d = +k.slice(8), mo = +k.slice(5, 7);

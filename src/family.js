@@ -902,7 +902,7 @@ function renderTodo() {
   const sk = S.todos.filter(t => t.repeat && skipOf(t, tDay));
   $("tSkipped").innerHTML = sk.length ? `<h3 class="skiph">Skipped ${tDay === tk ? "today" : "on " + esc(longDay(tDay))}</h3>${sk.map(t => { const x = skipOf(t, tDay); return `<div class="mskip"><span><b>${esc(t.text)}</b><small>Skipped${x.note ? `: ${esc(x.note)}` : ""}${x.by ? ` · ${esc(x.by)}` : ""}</small></span><button data-twhy="${esc(t.id)}" data-tk="${tDay}">${x.note ? "Change why" : "Add why"}</button><button data-tunskip="${esc(t.id)}" data-tk="${tDay}">Undo</button></div>`; }).join("")}` : "";
   const top = tvTop(tk), dn = doneToday(), dnTv = dn.filter(t => whoOf(t) === "BG");
-  $("tvBox").innerHTML = `<p class="h">To Do:</p><p class="cbx">☐ ${top ? esc(top.text) : "Nothing left today"}</p>${dnTv.length ? `<p class="h2">Completed:</p>${dnTv.slice(0, 6).map(t => `<p class="dn">✓ ${esc(t.text)}</p>`).join("")}` : ""}`;
+  $("tvBox").innerHTML = `<p class="h">To Do Next:</p><p class="cbx">☐ ${top ? esc(top.text) : "Nothing left today"}</p>${dnTv.length ? `<p class="h2">Completed:</p>${dnTv.slice(0, 6).map(t => `<p class="dn">✓ ${esc(t.text)}</p>`).join("")}` : ""}`;
   $("tDone").innerHTML = dn.length ? dn.map(t => `<div class="drow"><span>${esc(t.text)}</span><button data-tundo="${esc(t.id)}">Undo</button></div>`).join("") : `<p class="empty">Nothing ticked off yet today.</p>`;
 }
 function setOrder(ids) {
