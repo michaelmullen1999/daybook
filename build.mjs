@@ -1,3 +1,4 @@
+import { createRequire } from "module";
 // Builds:  www/   -> Brian's app (bundled into the APK, and also served at /me/ on the website)
 //          site/  -> website: family page at /, Brian's web version at /me/
 // Test build with fake data (no Firebase):  node build.mjs --mock  -> test/
@@ -26,6 +27,16 @@ await esbuild.build({ ...opts, entryPoints: ["src/family.js"], outfile: `${out}/
 mkdirSync(`${out}/tv`, { recursive: true });
 // The TV page also runs on older TV browsers (Fire TV Silk, Hisense): built for older Chrome so new syntax is rewritten
 await esbuild.build({ ...opts, target: ["es2017", "chrome64"], entryPoints: ["src/tv.js"], outfile: `${out}/tv/app.js` });
+// TV browsers are often years old (Samsung smart TVs from 2017 run Chrome 47-level browsers; older Fire TV Sticks too).
+// Babel rewrites the TV page down to that level, and the polyfills add the missing built-ins (Promise.allSettled,
+// Object.fromEntries, globalThis…). Only the TV page gets this; the family app stays modern and lean.
+{
+  const babel = (await import("@babel/core")).default, f = `${out}/tv/app.js`;
+  const r = babel.transformSync(readFileSync(f, "utf8"), { babelrc: false, configFile: false, compact: !mock, sourceType: "script",
+    presets: [["@babel/preset-env", { targets: "chrome 47, safari 10", modules: false, bugfixes: true }]] });
+  const req = createRequire(import.meta.url);
+  writeFileSync(f, readFileSync(req.resolve("core-js-bundle/minified.js"), "utf8") + "\n" + readFileSync(req.resolve("regenerator-runtime/runtime.js"), "utf8") + "\n" + r.code);
+}
 cpSync("tv/index.html", `${out}/tv/index.html`);
 for (const f of ["fonts.css", "fonts"]) cpSync(`www/${f}`, `${out}/tv/${f}`, { recursive: true });
 cpSync("tv/fonts", `${out}/tv/fonts`, { recursive: true }); // Montserrat + Open Sans (SIL OFL) for Nicole's TV design
