@@ -217,15 +217,20 @@ let lock = null;
    unless a video is playing. A black, silent 10-second video loops full-screen BEHIND everything
    (black on black, so it can't be seen). It starts muted; after the first remote press it plays
    "unmuted" (its sound track is pure silence), which Fire TV is more likely to count as real playback. */
-const keep = document.createElement("video");
-keep.src = "keepawake.mp4"; keep.muted = true; keep.loop = true; keep.autoplay = true;
-keep.setAttribute("muted", ""); keep.setAttribute("playsinline", ""); keep.setAttribute("aria-hidden", "true");
-keep.style.cssText = "position:fixed;top:0;left:0;width:100%;height:100%;object-fit:cover;background:#000;z-index:0;pointer-events:none";
-document.body.insertBefore(keep, document.body.firstChild);
-function keepPlaying() { if (keep.paused) { try { const r = keep.play(); if (r && r.catch) r.catch(() => {}); } catch (e) {} } }
-function keepUnmute() { keep.muted = false; keep.volume = 1; keepPlaying(); }
-keepPlaying(); setInterval(keepPlaying, 15000);
-addEventListener("click", keepUnmute); addEventListener("keydown", keepUnmute);
+// Only on Amazon Fire TV browsers: Samsung (Tizen) TVs draw video on a separate layer, and a
+// full-screen video there scrambles the page's colours.
+const FIRE_TV = /Silk|AFT[A-Z]|Fire ?TV|Vega/i.test(navigator.userAgent) && !/Tizen|SMART-TV|Web0S|webOS|; wv\)/i.test(navigator.userAgent); // not in the Daybook TV app, which stays awake by itself
+if (FIRE_TV) {
+  const keep = document.createElement("video");
+  keep.src = "keepawake.mp4"; keep.muted = true; keep.loop = true; keep.autoplay = true;
+  keep.setAttribute("muted", ""); keep.setAttribute("playsinline", ""); keep.setAttribute("aria-hidden", "true");
+  keep.style.cssText = "position:fixed;top:0;left:0;width:100%;height:100%;object-fit:cover;background:#000;z-index:0;pointer-events:none";
+  document.body.insertBefore(keep, document.body.firstChild);
+  function keepPlaying() { if (keep.paused) { try { const r = keep.play(); if (r && r.catch) r.catch(() => {}); } catch (e) {} } }
+  function keepUnmute() { keep.muted = false; keep.volume = 1; keepPlaying(); }
+  keepPlaying(); setInterval(keepPlaying, 15000);
+  addEventListener("click", keepUnmute); addEventListener("keydown", keepUnmute);
+}
 async function wake() { try { if ("wakeLock" in navigator && !lock) { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => { lock = null; }); } } catch {} }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
 wake();
