@@ -23,7 +23,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 /**
- * Daybook TV: opens Brian's TV screen full screen and keeps it there.
+ * Daybook TV: opens Brian's TV screen full screen and keeps it there. For the Onn box and smart TVs with
+ * Google TV / Android TV (and Fire OS Fire TV sticks).
  * The page itself does everything else (live updates, dark mode, the clock, updating itself), so this app
  * never needs changing when Daybook changes. It keeps the screen awake, hides every bar, stays on the
  * Daybook site, and if the Wi-Fi drops it tries again every 30 seconds until the page is back.

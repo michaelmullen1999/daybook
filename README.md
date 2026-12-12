@@ -46,12 +46,16 @@ Open the same link in Chrome or Edge and sign in with Google. Bookmark it. Chrom
 A separate screen for the TV, at **https://michaelmullen1999.github.io/daybook/tv**. It follows Nicole's design: the day, date and time, weather for ZIP 97008, Beaverton (°F, wind, humidity, air quality), today's schedule (struck through once done) and to-dos (with what's been completed today), and the week, Sunday to Saturday, with an X through finished days.
 
 - **Alert:** in Daybook, write it with **Edit** next to **TV alert** at the top, and use the switch to put it on or take it off the TV. The TV shows it in big capitals instead of the schedule and week.
-- **Dark mode** (Brian is sensitive to light): in Daybook, **Settings → TV screen**: Light, Dark, or Dark in the evening (6 pm – 8 am). The TV changes straight away.
+- **Always dark** (Brian is sensitive to light).
 - **Schedule** comes from the Apple Calendar copy, with the BG / DW tags. **To Do** shows only the number 1 task.
 
 - **Read-only.** Deborah's app is the master: everything is added and changed there, and the TV updates by itself.
 - **More than one TV:** connect each one with its own code. They all show the same screen.
-- **To connect it:** open the TV link in the TV's browser (a Fire TV Stick's Silk browser works well). It shows a 6-letter code. In Daybook, go to **Settings → Connect a TV** and type the code.
+- **Where it runs:**
+  - **Onn box, or a smart TV with Google TV / Android TV (Sony, TCL, Hisense…):** the **Daybook TV app** (`firetv/` in this repo, installed with Downloader from `michaelmullen1999.github.io/daybook/tv.apk`). Best option: it keeps the screen on, is always full screen, opens by itself when the box turns on (once "Display over other apps" is allowed), and recovers if the box runs low on memory. Setup steps for the family: the "Daybook TV on the Onn box" doc.
+  - **Other smart TVs (Samsung, LG):** they can't install our app, so open the TV link in the TV's own web browser. Works, down to 2017 Samsung TVs, but TV browsers may sleep after a while.
+  - **Fire TV:** the app works on Fire OS sticks (4K Max, older 4K/4K Plus), not on the new Vega OS sticks (no sideloading).
+- **To connect it:** the app or the TV link shows a 6-letter code. In Daybook, go to **Settings → Connect a TV** and type the code.
 - It dims from 10 pm to 6 am, shifts a few pixels now and then to protect the screen, and reloads itself at 3 am to pick up updates.
 - It never shows notes, the diary or care info.
 

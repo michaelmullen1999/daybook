@@ -8,7 +8,7 @@ android {
 
     defaultConfig {
         applicationId 'uk.levi.daybooktv'
-        minSdk 22          // Fire OS 5 and newer (every Fire TV Stick still in use)
+        minSdk 22          // Android 5.1+: Onn boxes, Google TV / Android TV smart TVs, Fire OS sticks
         targetSdk 36
         // GitHub's run number, so each build installs over the last one
         versionCode = Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
