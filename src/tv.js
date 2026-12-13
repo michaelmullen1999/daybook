@@ -192,7 +192,7 @@ function render() {
       q("h2").forEach(e => { e.style.marginBottom = px(g); });
       q(".list > * + *").forEach(e => { e.style.marginTop = px(g); });
       q(".si, .td").forEach(e => { e.style.fontSize = px(28 * s); e.style.lineHeight = px(38 * s); });
-      q(".cb").forEach(e => { e.style.width = e.style.height = px(24 * s); e.style.marginTop = px(8 * s); });
+      q(".cb").forEach(e => { e.style.width = e.style.height = px(24 * s); e.style.marginTop = px(8 * s); e.style.marginRight = px(18 * s); });
       q(".donebox").forEach(e => { e.style.marginTop = px(16 * g / 30); });
       q(".donebox p").forEach(e => { e.style.fontSize = px(22 * s); e.style.lineHeight = px(29 * s); });
     };
