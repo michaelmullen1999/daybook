@@ -47,7 +47,7 @@ A separate screen for the TV, at **https://michaelmullen1999.github.io/daybook/t
 
 - **Alert:** in Daybook, write it with **Edit** next to **TV alert** at the top, and use the switch to put it on or take it off the TV. The TV shows it in big capitals instead of the schedule and week.
 - **Always dark** (Brian is sensitive to light).
-- **Schedule** comes from the Apple Calendar copy, with the BG / DW tags. **To Do** shows only the number 1 task.
+- **Schedule** comes from the Apple Calendar copy, with the BG / DW tags. **To Do Next** shows the number 1 task, plus any other BG task switched to **TV** in the To-do list (in order, numbered; the first bright, the rest grey until they move up).
 
 - **Read-only.** Deborah's app is the master: everything is added and changed there, and the TV updates by itself.
 - **More than one TV:** connect each one with its own code. They all show the same screen.

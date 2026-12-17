@@ -182,7 +182,7 @@ body.printing .chartbox.mini svg.chart{display:block}
 .ti .mv{flex:none;width:44px;height:44px;min-height:0;padding:0;display:flex;align-items:center;justify-content:center}
 .ti .ed{flex:none;min-height:44px;padding:0 12px}
 .tvbox{border:4px solid #9a9a9a;background:#000;color:#ececec;padding:12px 14px;font-family:"Open Sans",Verdana,sans-serif}
-.tvbox p{margin:0}.tvbox .h{font-weight:700;text-decoration:underline;margin-bottom:8px}.tvbox .h2{font-weight:700;font-size:14px;text-decoration:underline;margin:12px 0 2px}.tvbox .cbx{font-size:18px}.tvbox .dn{font-size:14px}
+.tvbox p{margin:0}.tvbox .h{font-weight:700;text-decoration:underline;margin-bottom:8px}.tvbox .h2{font-weight:700;font-size:14px;text-decoration:underline;margin:12px 0 2px}.tvbox .cbx{font-size:18px}.tvbox .cbx.later{color:#8f8f8f}.tvbox .dn{font-size:14px}
 .drow{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:2px solid var(--line);font-size:16px}.drow span{flex:1 1 auto;color:var(--soft);text-decoration:line-through;overflow-wrap:anywhere}
 
 /* shopping */
@@ -319,3 +319,4 @@ body.printing .chartbox.mini svg.chart{display:block}
   body.printing{background:#fff;color:#000}
   body.printing main{padding:0}
 }
+.switch:disabled{opacity:.55;cursor:default}.tact .tvsw{margin-top:0}

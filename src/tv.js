@@ -124,13 +124,15 @@ function todaysEvents(tk) {
   const own = S.appts.filter(a => occurrences(a.date, a.repeat, tk, tk).length).map(a => ({ key: "appt_" + a.id, title: a.title, time: a.time || "", endTime: "", where: a.where || "" }));
   return apple.concat(own).filter(e => onTv(e.key)).map(e => ({ ...e, who: tagOf(e.key) })).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
 }
-// The to-do list in Deborah's priority order: only number 1 shows on the TV. The same rules as her app: repeating
+// The to-do list in Deborah's priority order: number 1 always shows on the TV, plus any other of Brian's tasks for today
+// that she switched to "Also on the TV" (in her order). The first is bright; the rest are grey until they move up. The same rules as her app: repeating
 // tasks are due on each of their days (ticked per day in doneDays; older ones count lastDone), one-offs carry over.
 const startOf = (t, tk) => t.start || t.due || tk;
 const doneOn = (t, k) => Array.isArray(t.doneDays) ? t.doneDays.includes(k) : (!!t.lastDone && dayKey(wall(TZ, new Date(t.lastDone))) === k);   // older tasks: lastDone
-function topTask(tk) {
+function tvTasks(tk) {
   return S.todos.filter(t => t.who !== "DW").filter(t => t.repeat ? (!t.done && occurrences(startOf(t, tk), t.repeat, tk, tk).length && !doneOn(t, tk) && !(t.skipped && t.skipped[tk])) : (!t.done && ((t.due || tk) === tk || (t.due && t.due < tk))))
-    .sort((a, b) => ((a.prio ?? 1e9) - (b.prio ?? 1e9)) || (a.due || "").localeCompare(b.due || "") || (a.created || "").localeCompare(b.created || ""))[0];
+    .sort((a, b) => ((a.prio ?? 1e9) - (b.prio ?? 1e9)) || (a.due || "").localeCompare(b.due || "") || (a.created || "").localeCompare(b.created || ""))
+    .filter((t, i) => i === 0 || t.tv === true);
 }
 function render() {
   if (!started) return;
@@ -158,12 +160,12 @@ function render() {
     });
     // to-do: just the top one; completed: ticked today
     const doneToday = t => t.repeat ? doneOn(t, tk) : (t.done && t.doneAt && dayKey(wall(TZ, new Date(t.doneAt))) === tk);
-    const top = topTask(tk), open = top ? [top] : [];
+    const open = tvTasks(tk), many = open.length > 1;
     const done = S.todos.filter(t => t.who !== "DW").filter(doneToday).sort((a, b) => (a.doneAt || a.lastDone || "").localeCompare(b.doneAt || b.lastDone || ""));
     const msg = messageOn();
     body = `${msg ? `<div class="msg"><p id="msgText">${msg.from ? `Message from ${esc(msg.from)}: ` : "Message: "}${esc(msg.text)}</p></div>` : ""}<div class="boxes">
       <div class="box"><h2>Schedule:</h2><div class="list" data-fit>${appts.join("") || `<p class="none">Nothing on the schedule today.</p>`}</div></div>
-      <div class="box"><h2>To Do Next:</h2><div class="list" data-fit>${open.map(t => `<p class="td"><span class="cb"></span>${esc(t.text)}</p>`).join("") || `<p class="none">Nothing to do today.</p>`}</div>
+      <div class="box"><h2>To Do Next:</h2><div class="list" data-fit>${open.map((t, i) => `<p class="td${i ? " later" : ""}"><span class="cb"></span><span>${many ? `${i + 1}. ` : ""}${esc(t.text)}</span></p>`).join("") || `<p class="none">Nothing to do today.</p>`}</div>
         ${done.length ? `<div class="donebox"><h3>Completed:</h3>${done.map(t => `<p>✓ ${esc(t.text)}</p>`).join("")}</div>` : ""}</div>
     </div>
     <div class="week">${days.map(k => { const d = +k.slice(8), mo = +k.slice(5, 7);
