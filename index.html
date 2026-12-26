@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Daybook</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Daybook">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1317" media="(prefers-color-scheme: dark)">
+<script>try{var t=localStorage.getItem("daybook-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="fonts.css?v=my3o2fzi">
+<link rel="stylesheet" href="app.css?v=my3o2fzi">
+</head>
+<body>
+<div id="gate" class="gate" hidden></div>
+<div id="gateExtras" class="gate" style="margin-top:0" hidden><div class="seg" role="group" aria-label="Appearance"><button data-theme-set="auto">Auto</button><button data-theme-set="light">Light</button><button data-theme-set="dark">Dark</button></div><p class="love">Levi made this for you and Brian with love.</p></div>
+
+<div id="app" hidden>
+<header class="top">
+  <div class="brand"><span id="hpanda" aria-hidden="true"></span><div><b id="title">Daybook</b><span id="when"></span></div></div>
+  <div class="alertbox" id="alertBox"></div>
+  <div class="alertbox msgbox" id="msgBox"></div>
+  <button class="gear" data-tab="settings" aria-label="Settings"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+</header>
+
+<nav class="side" aria-label="Sections">
+  <button data-tab="calendar" aria-current="true">Calendar</button>
+  <button data-tab="meds">Medications</button>
+  <button data-tab="health">Health</button>
+  <button data-tab="todo">To-do</button>
+  <button data-tab="shopping">Shopping</button>
+  <button data-tab="notes">Notes</button>
+  <button data-tab="settings">Settings</button>
+  <p class="love small-love">Levi made this for you and Brian with love.</p>
+</nav>
+
+<main id="main">
+<div id="problem" class="banner" hidden></div>
+<div id="offline" class="banner" hidden>No internet right now. Anything you change is saved on this device and sends when you're back online.</div>
+
+<section class="tab on" id="t-calendar">
+  <div class="cal">
+    <div class="month">
+      <div class="mhead"><button class="ibtn" id="calPrev" aria-label="Previous month"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><h2 id="calTitle"></h2><button class="ibtn" id="calNext" aria-label="Next month"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
+      <div class="wdays" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+      <div class="mgrid" id="calGrid"></div>
+      <div class="legend"><span><i class="tg-BG"></i>BG Brian</span><span><i class="tg-DW"></i>DW Deborah</span><span><i class="tg-BGDW"></i>BG &amp; DW Both</span><span><i class="tg-none"></i>Not tagged</span></div>
+      <p class="small" id="calStatus"></p>
+      <h2 style="margin-top:20px">On the TV now</h2>
+      <div class="tvbox" id="calTv"></div>
+      <p class="small">Today's schedule as the TV shows it. Switch off <b>Show on TV</b> on an appointment to keep it off the TV.</p>
+    </div>
+    <div class="dayp">
+      <div class="dhead"><h2 id="dayTitle"></h2><button class="link" id="calToday">Today</button></div>
+      <p class="small">To add or change an appointment, use Calendar on the iPad. It shows here within a few minutes.</p>
+      <div id="dayList"></div>
+    </div>
+  </div>
+</section>
+
+<section class="tab" id="t-meds">
+  <div class="chips noprint" id="mViews" role="group" aria-label="Medications">
+    <button data-mview="log" aria-pressed="true">Log</button><button data-mview="list">List &amp; inventory</button><button data-mview="report">Reports</button>
+  </div>
+  <div class="split" id="mv-log">
+    <div>
+      <div class="daynav">
+        <button id="mToday">Today</button>
+        <button class="arrow" data-mstep="-1" aria-label="Previous day"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="arrow" data-mstep="1" aria-label="Next day"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <span class="datepick"><span id="mDayLabel"></span><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2"/></svg>
+          <input type="date" id="mPick" aria-label="Pick a day"></span>
+      </div>
+      <div class="shead"><h2 id="medTitle">Today's medications</h2><span class="small" id="medCount"></span></div>
+      <p class="small" id="medHint" hidden></p>
+      <div class="slots" id="medSlots"></div>
+    </div>
+    <aside>
+      <div id="medLow"></div>
+      <h2 id="skipHead">Skipped today</h2>
+      <div id="medSkips"></div>
+    </aside>
+  </div>
+  <div id="mv-list" hidden>
+    <div class="row-btns"><button class="pri" id="medList">Medication list to print or share</button><button id="medAdd">Add a medicine</button><button id="medTimes">Dose times</button></div>
+    <div id="medLow2" style="margin-top:12px"></div>
+    <div id="medInv"></div>
+  </div>
+  <div id="mv-report" class="report" hidden><div id="mRep"></div></div>
+</section>
+
+<section class="tab" id="t-health">
+  <div id="hBanner" hidden></div>
+  <div class="chips" id="hMetrics" role="group" aria-label="What to track"></div>
+  <div class="split hsplit">
+    <form class="panel" id="hForm" autocomplete="off"></form>
+    <div id="hReport" class="report"></div>
+  </div>
+</section>
+
+<section class="tab" id="t-todo">
+  <div class="split">
+    <div>
+      <div class="chips" id="tDays" role="group" aria-label="Which day"></div>
+      <form class="addrow" id="tForm"><label class="sr" for="tText">New task</label><input id="tText" placeholder="Add a task…" autocomplete="off"><select id="tWho" aria-label="Whose task"><option value="BG">BG (on TV)</option><option value="DW">DW (app only)</option></select><select id="tRep" aria-label="Repeats"><option value="">Once</option><option value="daily">Every day</option><option value="weekly">Every week</option><option value="2weeks">Every 2 weeks</option><option value="monthly">Every month</option></select><select id="tLink" aria-label="Link"><option value="">Link: None</option><option value="meds">Link: Medications</option><option value="health">Link: Health</option></select><button class="pri">Add</button></form>
+      <p class="small" id="tHint"></p>
+      <ol class="tlist" id="tList"></ol>
+      <div id="tSkipped"></div>
+    </div>
+    <aside>
+      <h2>On the TV now</h2>
+      <div class="tvbox" id="tvBox"></div>
+      <h2 id="tDoneTitle">Completed today</h2>
+      <div id="tDone"></div>
+    </aside>
+  </div>
+</section>
+
+<section class="tab" id="t-shopping">
+  <div class="split">
+    <div>
+      <div class="shead"><h2>Shopping list</h2><span class="small" id="sCount"></span></div>
+      <form class="addrow" id="sForm"><label class="sr" for="sText">New item</label><input id="sText" placeholder="Add an item…" autocomplete="off"><button class="pri">Add</button></form>
+      <div class="sgrid" id="sList"></div>
+      <p class="small">Tick an item when it's bought. It moves to Recently bought.</p>
+    </div>
+    <aside class="panel">
+      <h2>Recently bought</h2>
+      <div id="sLog"></div>
+    </aside>
+  </div>
+</section>
+
+<section class="tab" id="t-notes">
+  <div class="split nsplit">
+    <form class="panel" id="nForm" autocomplete="off">
+      <h2>Add a note</h2>
+      <div class="two"><div><label for="nDate">Date</label><input type="date" id="nDate"></div><div><label for="nTime">Time</label><input type="time" id="nTime"></div></div>
+      <p class="small" id="nWhenHint">Filled in with now. Change them if it was earlier.</p>
+      <label class="sr" for="nText">Note</label><textarea id="nText" rows="5" placeholder="Write a note, or add a photo of a letter, label or prescription and Daybook will type out the words."></textarea>
+      <div class="nphotos" id="nPending"></div>
+      <p class="small" id="nOcr" aria-live="polite"></p>
+      <div class="row-btns"><label class="filebtn"><input type="file" id="nFile" accept="image/*" multiple hidden><span>Add photo</span></label>
+        <label style="display:flex;align-items:center;gap:8px;font-weight:700;margin:0"><input type="checkbox" id="nPin"> Pin to the top</label></div>
+      <div class="row-btns" style="margin-top:0"><button class="pri" style="flex:1">Save note</button></div>
+      <p class="small">Typing out the words works best on printed text. Handwriting may not come out well, so check it before saving.</p>
+    </form>
+    <div>
+      <div class="shead"><h2>Notes</h2><span class="small" id="nCount"></span></div>
+      <label class="sr" for="nSearch">Search notes</label><input id="nSearch" type="search" placeholder="Search notes…" style="margin-bottom:12px">
+      <div class="notes" id="nList"></div>
+      <div id="nDone"></div>
+    </div>
+  </div>
+</section>
+
+<section class="tab" id="t-settings">
+  <div class="settings">
+  <div>
+  <h2>Apple calendars</h2>
+  <p class="small">Daybook joins all of these into one calendar and copies them every few minutes. For each calendar on the iPad: <b>Calendar → Calendars → ⓘ next to it → Public Calendar → Share Link</b>. Paste the link here with a name.</p>
+  <div id="calInfo"></div>
+  <h3 id="calAddH" style="margin:14px 0 6px;font-size:17px">Add a calendar</h3>
+  <form class="calform" id="calForm"><label class="sr" for="calName">Calendar name</label><input id="calName" placeholder="Name, like Brian's calendar" autocomplete="off">
+    <label class="sr" for="calUrl">Public calendar link</label><input id="calUrl" placeholder="webcal://p…-caldav.icloud.com/published/2/…" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="pri">Add</button></form>
+  <p class="err" id="calMsg"></p>
+  <h2>TV screen</h2>
+  <p class="small">The TV is always dark (black background, light writing). It's easier on the eyes.</p>
+  <h2>TV alert</h2>
+  <div id="alertSettings"></div>
+  <h2>Connect a TV</h2>
+  <p class="small">Open the <b>Daybook TV</b> app (Onn box, or a smart TV with Google TV / Android TV), or on any other smart TV open <b>michaelmullen1999.github.io/daybook/tv</b> in its web browser. It shows a 6-letter code. Type it here.</p>
+  <form id="devForm"><div class="two"><div><label class="small" for="devCode">Code</label><input id="devCode" placeholder="K7Q-4MX" autocomplete="off" autocapitalize="characters"></div>
+    <div><label class="small" for="devName">Name (optional)</label><input id="devName" placeholder="Living room TV"></div></div>
+    <div class="row-btns"><button class="pri">Connect TV</button></div><p class="err" id="devMsg"></p></form>
+  <div id="devList"></div>
+  <h2>Reminders on this device</h2>
+  <div id="pushBox"></div>
+  </div>
+  <div>
+  <h2>Family who can use this app</h2>
+  <p class="small">Add their Google (Gmail) address. They sign in with the Google button.</p>
+  <form class="addrow" id="famForm"><input id="famEmail" type="email" placeholder="name@gmail.com" aria-label="Email to add"><button class="pri">Add</button></form>
+  <p class="err" id="famMsg"></p>
+  <div id="famList"></div>
+  <h2>Backup</h2>
+  <p class="small">Saves everything in Daybook to one file, including the old notes, diary and care info. Keep it in Files, iCloud or Google Drive.</p>
+  <div class="row-btns"><button id="backupBtn">Download everything</button><span class="small" id="backupInfo"></span></div>
+  <h2>Appearance</h2>
+  <div class="seg" role="group" aria-label="Appearance"><button data-theme-set="auto">Auto</button><button data-theme-set="light">Light</button><button data-theme-set="dark">Dark</button></div>
+  <p class="small">Auto follows the iPad's own light or dark setting.</p>
+  <h2>His name</h2>
+  <div class="addrow"><input id="nameIn" aria-label="Brian's name"><button id="nameSave">Save</button></div>
+  <h2>Install on an iPad or iPhone</h2>
+  <p class="small">Open this page in <b>Safari</b>, tap <b>Share</b>, then <b>Add to Home Screen</b>. Open Daybook from the home screen and sign in once.</p>
+  <p class="small" style="margin-top:28px"><span id="who"></span> <button class="link" id="signOut">Sign out</button></p>
+  <p class="love">Levi made this for you and Brian with love.</p>
+  </div>
+  </div>
+</section>
+</main>
+
+<nav class="tabbar" aria-label="Sections">
+  <button data-tab="calendar" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2"/></svg>Calendar</button>
+  <button data-tab="meds"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="4" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-35 12 12)"/><path d="M9 7.5l6 9" stroke="currentColor" stroke-width="2"/></svg>Meds</button>
+  <button data-tab="health"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l2-5 4 10 2-5h7" fill="none" stroke="currentColor" stroke-width="2"/></svg>Health</button>
+  <button data-tab="todo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 12l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2"/></svg>To-do</button>
+  <button data-tab="shopping"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h3l2 11h11l2-8H7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="19" r="1.6" fill="currentColor"/><circle cx="17" cy="19" r="1.6" fill="currentColor"/></svg>Shopping</button>
+  <button data-tab="notes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 11h8M8 15h8M8 7h5" stroke="currentColor" stroke-width="2"/></svg>Notes</button>
+</nav>
+</div>
+
+<div class="ov" id="ov" role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
+<div id="printOut" aria-hidden="true"></div>
+<div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="toastUndo" hidden>Undo</button></div>
+<script src="app.js?v=my3o2fzi"></script>
+</body>
+</html>
